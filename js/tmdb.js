@@ -19,11 +19,11 @@ export function trailerUrl(item) {
 
 function shared(d, kind) {
   const p = d['watch/providers']?.results?.[US] || {};
-  const names = [...(p.flatrate || []), ...(p.free || []), ...(p.ads || [])].map(x => x.provider_name);
+  const names = (...lists) => [...new Set(lists.flatMap(l => p[l] || []).map(x => x.provider_name))];
   return {
     id: `${kind}-${d.id}`, kind, tmdbId: d.id, title: d.title || d.name, year: (d.release_date || d.first_air_date || '').slice(0, 4),
     poster: d.poster_path || null, overview: d.overview || '', trailerKey: pickTrailer(d.videos?.results),
-    genres: (d.genres || []).slice(0, 2).map(g => g.name), services: [...new Set(names)], rentable: !!p.rent?.length, watchLink: p.link || null  // buy alone can be a pre-order
+    genres: (d.genres || []).slice(0, 2).map(g => g.name), services: names('flatrate', 'free', 'ads'), freeOn: names('free', 'ads'), rentable: !!p.rent?.length, watchLink: p.link || null  // buy alone can be a pre-order
   };
 }
 

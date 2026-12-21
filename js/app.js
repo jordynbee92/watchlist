@@ -1,6 +1,6 @@
 // The watchlist screens.
 import {el, poster, sheet} from './dom.js';
-import {arrange, status, tidyServices} from './status.js';
+import {arrange, status, servicesFor, costsExtra} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
@@ -58,7 +58,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   async function refresh() {
     if (refreshed || !tmdb || !loaded) return;
     refreshed = true;
-    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && now() - (i.refreshedAt || 0) > DAY)) await load(i);
+    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn))) await load(i);
     refreshed = false;
   }
   function say(text) { notice.textContent = text; notice.hidden = !text; }
@@ -71,8 +71,9 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
 
   const trailer = i => el('a', {className: 'trailer', href: trailerUrl(i), target: '_blank', rel: 'noopener', 'aria-label': `${i.trailerKey ? 'Trailer' : 'Search for a trailer'}: ${i.title}`}, i.trailerKey ? 'Trailer' : 'Find trailer');
   const tags = i => i.genres?.length ? el('span', {className: 'tags'}, i.genres.map(g => el('span', {}, g))) : '';
+  const cost = i => costsExtra(i, today()) ? el('i', {className: 'cost', role: 'img', 'aria-label': 'Costs extra'}, '$') : '';
   const card = i => el('li', {className: 'card'}, el('button', {type: 'button', className: 'open', onclick: () => details(i)}, poster(i),
-    el('span', {}, el('b', {}, i.title), el('small', {}, i.tmdbId && !i.refreshedAt ? 'Getting details…' : status(i, today()).label), tags(i), i.addedBy ? el('small', {}, 'Added by ' + i.addedBy) : '')), trailer(i));
+    el('span', {}, el('b', {}, i.title), el('small', {}, cost(i), i.tmdbId && !i.refreshedAt ? 'Getting details…' : status(i, today()).label), tags(i), i.addedBy ? el('small', {}, 'Added by ' + i.addedBy) : '')), trailer(i));
 
   // Each phone remembers which titles were still waiting, so it can say when one comes out.
   function drawNews() {
@@ -110,8 +111,8 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
 
   function details(i, again) {
-    const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
-      i.services?.length ? el('p', {}, 'Streaming on ' + tidyServices(i.services).join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
+    const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), costsExtra(i, today()) ? el('p', {}, cost(i), 'Costs extra to watch') : '', el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
+      i.services?.length ? el('p', {}, 'Streaming on ' + servicesFor(i).join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
       el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
         again ? el('button', {type: 'button', onclick: () => { d.close(); pick(null, i.id); }}, 'Pick another') : '',

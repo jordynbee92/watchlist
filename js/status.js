@@ -19,13 +19,28 @@ function countdown(date, today) {
   return `${formatDate(date, today)} · ${n === 1 ? 'tomorrow' : n + ' days'}`;
 }
 
+// The subscriptions this household already pays for, by their tidied names.
+const MINE = ['Netflix', 'Hulu', 'Peacock', 'HBO Max', 'Disney+', 'Prime Video'];
+
 // TMDB lists the same service several ways: with ads, as an add-on channel, and so on.
 export const tidyServices = (names = []) => [...new Set(names.map(n => n
   .replace(/^(.+?) (?:Amazon|Apple TV|Roku Premium) Channel$/i, '$1').replace(/ (?:Standard |Free )?with Ads$/i, '')
-  .replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?Plus\b.*$/i, '$1+').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
+  .replace(/^Peacock Premium( Plus)?$/i, 'Peacock').replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?Plus\b.*$/i, '$1+').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
+
+// Every service for a title: the ones they pay for first, then free ones, then the rest.
+export function servicesFor(item) {
+  const free = new Set(tidyServices(item.freeOn)), rank = s => MINE.includes(s) ? 0 : free.has(s) ? 1 : 2;
+  return tidyServices(item.services).sort((a, b) => rank(a) - rank(b));
+}
+
+// True when a title is out but would cost extra: not on their subscriptions and not free anywhere.
+export function costsExtra(item, today) {
+  if (item.watched || !item.freeOn || !status(item, today).ready) return false;  // freeOn is missing until TMDB has been asked
+  return !item.freeOn.length && !tidyServices(item.services).some(s => MINE.includes(s));
+}
 
 function whereToWatch(item) {
-  const s = tidyServices(item.services);
+  const s = servicesFor(item);
   if (s.length) return 'On ' + s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
   return item.rentable ? 'Rent or buy' : 'Out now';
 }
