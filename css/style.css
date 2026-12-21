@@ -88,7 +88,7 @@ textarea { resize: vertical; margin-bottom: 12px; }
 @keyframes land { from { transform: scale(.9); } 60% { transform: scale(1.1); } }
 .landed { min-height: 28px; margin: 8px 0 4px; text-align: center; color: var(--soft); }
 .landed.won { color: var(--text); font-size: 19px; font-weight: 650; }
-.cost { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: #55d68a; color: #06280f; font: 700 13px/1 -apple-system, system-ui, sans-serif; vertical-align: 1px; }
+.cost { margin-right: 5px; color: #55d68a; font-style: normal; font-weight: 700; }
 .sheet > header { z-index: 1; min-height: 68px; }
 .find { position: sticky; top: 68px; z-index: 1; padding-bottom: 8px; background: var(--bg); }
 .typing #app > :not(dialog) { visibility: hidden; }
