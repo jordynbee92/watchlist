@@ -53,7 +53,11 @@ footer button { min-height: 50px; }
 .sheet h3 { font-size: 18px; margin-top: 14px; }
 .close { background: none; color: var(--gold); }
 .sheet:focus { outline: none; }
+/* The iPhone keyboard lifts the panel off the bottom of the screen. Extend it downward so the page does not show in the gap. */
+.sheet { box-shadow: 0 120px var(--bg), 0 240px var(--bg), 0 360px var(--bg), 0 480px var(--bg); }
+html:has(dialog[open]) { overflow: hidden; }
 input, textarea { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
+input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 textarea { resize: vertical; margin-bottom: 12px; }
 .sheet form, .sheet section { display: grid; gap: 10px; }
 .sheet section p { margin: 0; }
