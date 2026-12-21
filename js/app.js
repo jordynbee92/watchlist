@@ -6,13 +6,17 @@ import {openAdd} from './add.js';
 
 const DAY = 864e5;
 
-export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, random = Math.random}) {
+export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random}) {
   let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: pick}, 'Pick for us');
+  const again = refreshApp && el('button', {type: 'button', className: 'again', 'aria-label': 'Refresh', onclick: async () => {
+    again.disabled = true;
+    if (!await refreshApp()) { again.disabled = false; toast('No connection right now'); }
+  }}, '↻');
   root.replaceChildren(
-    el('header', {className: 'top'}, el('h1', {}, 'Our Watchlist'), el('button', {type: 'button', className: 'quiet', onclick: settings}, 'Settings'), el('nav', {}, tabs)),
+    el('header', {className: 'top'}, el('h1', {}, 'Our Watchlist'), again || el('span'), el('button', {type: 'button', className: 'quiet', onclick: settings}, 'Settings'), el('nav', {}, tabs)),
     notice, news, list, toastBox, el('footer', {}, pickButton, el('button', {type: 'button', className: 'main', onclick: () => openAdd(ctx)}, 'Add')));
 
   let toastTimer;

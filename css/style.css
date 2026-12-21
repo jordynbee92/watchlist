@@ -13,9 +13,13 @@ button:disabled { opacity: .45; }
 button.main { background: var(--gold); color: var(--ink); font-weight: 650; }
 button.quiet { background: none; color: var(--gold); }
 #app { max-width: 640px; margin: 0 auto; padding: 0 16px calc(110px + env(safe-area-inset-bottom)); }
-.top { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg); }
+.top { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px 0; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg); }
 .top h1 { font-size: 27px; }
 .top .quiet, .close { margin-right: -12px; padding-inline: 12px; }
+.again { width: 44px; padding: 0; background: none; color: var(--soft); font-size: 21px; line-height: 1; }
+.again:disabled { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .again:disabled { animation: none; } }
 .top nav { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 14px; background: var(--raise); }
 .top nav button { background: none; color: var(--soft); min-height: 44px; }
 .top nav [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }

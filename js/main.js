@@ -4,10 +4,13 @@ import {readCode, inviteLink} from './code.js';
 import {startApp} from './app.js';
 import {memoryStore} from './store.js';
 import {createTmdb} from './tmdb.js';
+import {createUpdater} from './update.js';
 import {localToday} from './status.js';
 
 const root = document.getElementById('app'), SAVED = 'watchlist-code';
 const today = () => localToday();
+const updater = createUpdater({sw: location.hostname !== 'localhost' ? navigator.serviceWorker : null, reload: () => location.reload()});
+const refreshApp = updater.refresh;
 const prefs = {  // kept on this phone only
   get: k => JSON.parse(localStorage.getItem('watchlist-' + k)),
   set: (k, v) => localStorage.setItem('watchlist-' + k, JSON.stringify(v))
@@ -23,7 +26,7 @@ async function open(code) {
     if (e.code === 'permission-denied') { if (!denied) { denied = true; before && before !== code ? localStorage.setItem(SAVED, before) : localStorage.removeItem(SAVED); history.replaceState(null, '', location.pathname); join('That link does not match a list. Check it and try again.'); } }
     else app?.say('Having trouble syncing. Your list will catch up when the connection is back.');
   });
-  app = startApp(root, {store, prefs, makeTmdb: createTmdb, today, invite: inviteLink(location.href, code)});
+  app = startApp(root, {store, prefs, makeTmdb: createTmdb, today, refreshApp, invite: inviteLink(location.href, code)});
 }
 
 function join(message = '') {
@@ -36,5 +39,3 @@ const code = readCode(location.hash) || localStorage.getItem(SAVED);
 if (!firebase) startApp(root, {store: memoryStore(), prefs, makeTmdb: createTmdb, today});
 else if (code) open(code);
 else join();
-
-if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
