@@ -1,6 +1,6 @@
 // The watchlist screens.
 import {el, poster, sheet} from './dom.js';
-import {arrange, status} from './status.js';
+import {arrange, status, tidyServices} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 
@@ -106,7 +106,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
 
   function details(i, again) {
     const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
-      i.services?.length ? el('p', {}, 'Streaming on ' + i.services.join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
+      i.services?.length ? el('p', {}, 'Streaming on ' + tidyServices(i.services).join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
       el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
         again ? el('button', {type: 'button', onclick: () => { d.close(); pick(null, i.id); }}, 'Pick another') : '',

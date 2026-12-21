@@ -17,7 +17,7 @@ export function parseNotes(text) {
   return out;
 }
 
-const plain = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+const plain = s => s.toLowerCase().normalize('NFKD').replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, '');
 export function exactMatch(line, results) {
   const hits = results.filter(r => (!line.kind || r.kind === line.kind) && plain(r.title) === plain(line.title));
   return hits.length === 1 ? hits[0] : null;

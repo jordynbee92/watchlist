@@ -19,8 +19,13 @@ function countdown(date, today) {
   return `${formatDate(date, today)} · ${n === 1 ? 'tomorrow' : n + ' days'}`;
 }
 
+// TMDB lists the same service several ways: with ads, as an add-on channel, and so on.
+export const tidyServices = (names = []) => [...new Set(names.map(n => n
+  .replace(/^(.+?) (?:Amazon|Apple TV|Roku Premium) Channel$/i, '$1').replace(/ (?:Standard |Free )?with Ads$/i, '')
+  .replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?Plus\b.*$/i, '$1+').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
+
 function whereToWatch(item) {
-  const s = item.services || [];
+  const s = tidyServices(item.services);
   if (s.length) return 'On ' + s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
   return item.rentable ? 'Rent or buy' : 'Out now';
 }
