@@ -19,24 +19,28 @@ function countdown(date, today) {
   return `${formatDate(date, today)} · ${n === 1 ? 'tomorrow' : n + ' days'}`;
 }
 
-// The subscriptions this household already pays for, by their tidied names.
-const MINE = ['Netflix', 'Hulu', 'Peacock', 'HBO Max', 'Disney+', 'Prime Video'];
+// Subscriptions they can tick in Settings, by their tidied names, and the ones they had when this was built.
+export const SUBSCRIPTIONS = ['Netflix', 'Hulu', 'Peacock', 'HBO Max', 'Disney+', 'Prime Video', 'Apple TV', 'Paramount+', 'Starz', 'AMC+', 'MGM+', 'Discovery+', 'MUBI', 'Crunchyroll', 'BritBox', 'YouTube TV', 'fuboTV', 'Philo'];
+const FIRST = SUBSCRIPTIONS.slice(0, 7);
+let mine = FIRST;
+export const subscriptions = () => mine;
+export const setSubscriptions = list => { mine = Array.isArray(list) ? list : FIRST; };
 
 // TMDB lists the same service several ways: with ads, as an add-on channel, and so on.
 export const tidyServices = (names = []) => [...new Set(names.map(n => n
   .replace(/^(.+?) (?:Amazon|Apple TV|Roku Premium) Channel$/i, '$1').replace(/ (?:Standard |Free )?with Ads$/i, '')
-  .replace(/^Peacock Premium( Plus)?$/i, 'Peacock').replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?Plus\b.*$/i, '$1+').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
+  .replace(/^Peacock Premium( Plus)?$/i, 'Peacock').replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?(?:Plus\b.*|\+)$/i, '$1+').replace(/^BritBox$/i, 'BritBox').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
 
 // Every service for a title: the ones they pay for first, then free ones, then the rest.
 export function servicesFor(item) {
-  const free = new Set(tidyServices(item.freeOn)), rank = s => MINE.includes(s) ? 0 : free.has(s) ? 1 : 2;
+  const free = new Set(tidyServices(item.freeOn)), rank = s => mine.includes(s) ? 0 : free.has(s) ? 1 : 2;
   return tidyServices(item.services).sort((a, b) => rank(a) - rank(b));
 }
 
 // True when a title is out but would cost extra: not on their subscriptions and not free anywhere.
 export function costsExtra(item, today) {
   if (item.watched || !item.freeOn || !status(item, today).ready) return false;  // freeOn is missing until TMDB has been asked
-  return !item.freeOn.length && !tidyServices(item.services).some(s => MINE.includes(s));
+  return !item.freeOn.length && !tidyServices(item.services).some(s => mine.includes(s));
 }
 
 function whereToWatch(item) {

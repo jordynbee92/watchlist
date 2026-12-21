@@ -10,7 +10,7 @@ export function openAdd(ctx) {
   let turn = 0, timer;
   const input = el('input', {type: 'search', placeholder: 'Movie or TV show', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': 'Movie or TV show', oninput: () => { clearTimeout(timer); timer = setTimeout(run, 300); }});
   const results = el('ul', {className: 'results'}), note = el('p', {className: 'note', role: 'status'}), byHand = el('div', {className: 'byhand', hidden: true});
-  const d = sheet(ctx.root, 'Add a title', el('form', {onsubmit: e => { e.preventDefault(); clearTimeout(timer); run(); }}, input), note, results, byHand,
+  const d = sheet(ctx.root, 'Add a title', el('form', {className: 'find', onsubmit: e => { e.preventDefault(); clearTimeout(timer); run(); }}, input), note, results, byHand,
     el('button', {className: 'quiet', type: 'button', onclick: () => { d.close(); openImport(ctx); }}, 'Paste a list from Notes'));
   input.focus();
 
@@ -23,6 +23,7 @@ export function openAdd(ctx) {
     try {
       const found = await ctx.search(q);
       if (mine !== turn) return;
+      d.scrollTop = 0;  // the best match is first, so show it
       note.textContent = found.length ? '' : 'No matches.';
       results.replaceChildren(...found.map(r => {
         const have = ctx.find(r.id);

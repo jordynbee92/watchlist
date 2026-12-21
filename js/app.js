@@ -1,6 +1,6 @@
 // The watchlist screens.
 import {el, poster, sheet} from './dom.js';
-import {arrange, status, servicesFor, costsExtra} from './status.js';
+import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, setSubscriptions} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
@@ -135,6 +135,11 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to each other.'),
         el('button', {type: 'button', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link')) : '',
       el('section', {}, el('h3', {}, 'Your name'), el('p', {}, 'Shown on titles added from this phone.'), naming),
+      el('section', {}, el('h3', {}, 'Your subscriptions'), el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'),
+        el('div', {className: 'chips'}, SUBSCRIPTIONS.map(s => el('button', {type: 'button', 'aria-pressed': String(subscriptions().includes(s)), onclick: e => {
+          const on = !subscriptions().includes(s), list = SUBSCRIPTIONS.filter(x => x === s ? on : subscriptions().includes(x));
+          e.currentTarget.setAttribute('aria-pressed', String(on)); setSubscriptions(list); store.saveSettings({subscriptions: list}); draw();
+        }}, s)))),
       el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
         el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))));
   }
@@ -145,7 +150,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
   draw();
   askName();
-  store.watchSettings(s => useKey(s.tmdbKey));
+  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); });
   store.subscribe((x, fromCache) => { items = x; loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
   return {say};
