@@ -1,0 +1,63 @@
+// Decides what is ready to watch. Dates are 'YYYY-MM-DD' strings in the phone's own calendar day.
+const HOME_FALLBACK_DAYS = 120;
+const REISSUE_DAYS = 365;
+
+export function localToday(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const utc = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+export const daysUntil = (date, today) => Math.round((utc(date) - utc(today)) / 864e5);
+
+export function formatDate(date, today) {
+  const o = {month: 'short', day: 'numeric', timeZone: 'UTC'};
+  if (date.slice(0, 4) !== today.slice(0, 4)) o.year = 'numeric';
+  return new Intl.DateTimeFormat('en-US', o).format(new Date(utc(date)));
+}
+
+function countdown(date, today) {
+  const n = daysUntil(date, today);
+  return `${formatDate(date, today)} · ${n === 1 ? 'tomorrow' : n + ' days'}`;
+}
+
+function whereToWatch(item) {
+  const s = item.services || [];
+  if (s.length) return 'On ' + s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
+  return item.rentable ? 'Rent or buy' : 'Out now';
+}
+
+export function status(item, today) {
+  if (item.kind === 'tv') return tvStatus(item, today);
+  const {theaterDate: theater, homeDate: home} = item;
+  const available = item.services?.length > 0 || item.rentable;
+  const since = theater ? -daysUntil(theater, today) : -1;
+  const homeAhead = home && home > today;
+  if (available || (home && !homeAhead) || since >= (homeAhead ? REISSUE_DAYS : HOME_FALLBACK_DAYS))
+    return {ready: true, label: whereToWatch(item), sortDate: home || theater || null};
+  if (since >= 0) return {ready: false, label: 'In theaters now' + (homeAhead ? ` · home ${formatDate(home, today)}` : ''), sortDate: home || theater};
+  if (theater && !(homeAhead && home < theater)) return {ready: false, label: 'In theaters ' + countdown(theater, today), sortDate: theater};
+  if (homeAhead) return {ready: false, label: 'At home ' + countdown(home, today), sortDate: home};
+  return {ready: false, label: 'No release date yet', sortDate: null};
+}
+
+function tvStatus(item, today) {
+  const {airDate, nextEpisode: next} = item;
+  if (airDate && airDate <= today) {
+    const soon = next && next.date > today ? ` · S${next.season} E${next.episode} ${formatDate(next.date, today)}` : '';
+    return {ready: true, label: whereToWatch(item) + soon, sortDate: airDate};
+  }
+  if (airDate) return {ready: false, label: 'Starts ' + countdown(airDate, today), sortDate: airDate};
+  return {ready: false, label: 'No release date yet', sortDate: null};
+}
+
+export function arrange(items, kind, today) {
+  const out = {ready: [], soon: [], watched: []}, at = new Map();
+  for (const i of items.filter(i => i.kind === kind)) {
+    const s = status(i, today);
+    at.set(i, s.sortDate || '9999');
+    out[i.watched ? 'watched' : s.ready ? 'ready' : 'soon'].push(i);
+  }
+  out.ready.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  out.soon.sort((a, b) => at.get(a).localeCompare(at.get(b)));
+  out.watched.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0));
+  return out;
+}

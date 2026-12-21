@@ -1,0 +1,142 @@
+// The watchlist screens.
+import {el, poster, sheet} from './dom.js';
+import {arrange, status} from './status.js';
+import {trailerUrl} from './tmdb.js';
+import {openAdd} from './add.js';
+
+const DAY = 864e5;
+
+export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, random = Math.random}) {
+  let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
+  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
+  const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
+  const pickButton = el('button', {type: 'button', className: 'pick', onclick: pick}, 'Pick for us');
+  root.replaceChildren(
+    el('header', {className: 'top'}, el('h1', {}, 'Our Watchlist'), el('button', {type: 'button', className: 'quiet', onclick: settings}, 'Settings'), el('nav', {}, tabs)),
+    notice, news, list, toastBox, el('footer', {}, pickButton, el('button', {type: 'button', className: 'main', onclick: () => openAdd(ctx)}, 'Add')));
+
+  let toastTimer;
+  function toast(text, undo) {
+    clearTimeout(toastTimer);
+    toastBox.replaceChildren(el('span', {}, text), undo ? el('button', {type: 'button', onclick: () => { undo(); toastBox.hidden = true; }}, 'Undo') : '');
+    toastBox.hidden = false;
+    toastTimer = setTimeout(() => toastBox.hidden = true, 6000);
+  }
+
+  const mine = () => prefs.get('name') ? {addedBy: prefs.get('name')} : {};
+  const ticked = seen => seen ? {watched: true, watchedAt: now()} : {};
+  const ctx = {
+    root, toast,
+    find: id => items.find(i => i.id === id),
+    search: async q => { if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'}); return tmdb.search(q); },
+    addFound(r, quiet, seen) {
+      const have = ctx.find(r.id);
+      if (!have) store.add({...r, ...mine(), addedAt: now(), ...ticked(seen)});
+      else if (seen) store.patch(r.id, ticked(true));
+      else if (!quiet) store.patch(r.id, {watched: false});  // pasting a list never puts watched titles back
+      load(r);
+      if (!quiet) { kind = r.kind; draw(); toast(`${r.title} is on the list`); }
+    },
+    addByHand(title, k, quiet, seen) {
+      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now(), ...ticked(seen)});
+      if (!quiet) { kind = k; draw(); toast(`${title} is on the list`); }
+    }
+  };
+
+  let line = Promise.resolve();
+  const load = item => line = line.then(() => fetchDetails(item));  // one at a time, so a long list does not flood TMDB
+  async function fetchDetails(item) {
+    if (!tmdb) return;
+    try { store.patch(item.id, {...await tmdb.details(item.kind, item.tmdbId), refreshedAt: now()}); }
+    catch (e) { if (e.code === 'key') say('TMDB refused the key, so dates are not updating. Check it in Settings.'); }
+  }
+  async function refresh() {
+    if (refreshed || !tmdb || !loaded) return;
+    refreshed = true;
+    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && now() - (i.refreshedAt || 0) > DAY)) await load(i);
+    refreshed = false;
+  }
+  function say(text) { notice.textContent = text; notice.hidden = !text; }
+
+  function setWatched(i, watched) {
+    store.patch(i.id, {watched, watchedAt: watched ? now() : null});
+    toast(watched ? `${i.title} marked watched` : `${i.title} is back on the list`, () => store.patch(i.id, {watched: !watched, watchedAt: watched ? null : now()}));
+  }
+  function remove(i) { store.remove(i.id); toast(`${i.title} removed`, () => store.add(i)); }
+
+  const trailer = i => el('a', {className: 'trailer', href: trailerUrl(i), target: '_blank', rel: 'noopener', 'aria-label': `${i.trailerKey ? 'Trailer' : 'Search for a trailer'}: ${i.title}`}, i.trailerKey ? 'Trailer' : 'Find trailer');
+  const tags = i => i.genres?.length ? el('span', {className: 'tags'}, i.genres.map(g => el('span', {}, g))) : '';
+  const card = i => el('li', {className: 'card'}, el('button', {type: 'button', className: 'open', onclick: () => details(i)}, poster(i),
+    el('span', {}, el('b', {}, i.title), el('small', {}, i.tmdbId && !i.refreshedAt ? 'Getting details…' : status(i, today()).label), tags(i), i.addedBy ? el('small', {}, 'Added by ' + i.addedBy) : '')), trailer(i));
+
+  // Each phone remembers which titles were still waiting, so it can say when one comes out.
+  function drawNews() {
+    if (!loaded) return;
+    const waiting = new Set(prefs.get('waiting') || []), known = items.filter(i => !i.watched && (!i.tmdbId || i.refreshedAt));
+    const out = known.filter(i => waiting.has(i.id) && status(i, today()).ready), before = waiting.size;
+    for (const i of known) if (!status(i, today()).ready) waiting.add(i.id);
+    if (waiting.size !== before) prefs.set('waiting', [...waiting]);
+    news.hidden = !out.length;
+    news.replaceChildren(el('h2', {}, 'Out now'), ...out.map(i => el('button', {type: 'button', onclick: () => details(i)}, el('b', {}, i.title), el('small', {}, status(i, today()).label))),
+      el('button', {type: 'button', className: 'quiet', onclick: () => { const seen = new Set(out.map(i => i.id)); prefs.set('waiting', (prefs.get('waiting') || []).filter(id => !seen.has(id))); drawNews(); }}, 'Got it'));
+  }
+
+  function nameForm(done) {
+    const field = el('input', {type: 'text', maxLength: 30, autocomplete: 'given-name', value: prefs.get('name') || '', placeholder: 'Your first name', 'aria-label': 'Your first name'});
+    return el('form', {onsubmit: e => { e.preventDefault(); prefs.set('name', field.value.trim()); done(); }}, field, el('button', {className: 'main'}, 'Save name'));
+  }
+  function askName() {
+    if (prefs.get('name') !== null) return;
+    const d = sheet(root, 'Who is this?', el('p', {}, 'Your name shows on the titles you add. Tap Done to skip.'), nameForm(() => d.close()));
+    d.addEventListener('close', () => { if (prefs.get('name') === null) prefs.set('name', ''); });
+  }
+
+  function draw() {
+    drawNews();
+    const a = arrange(items, kind, today());
+    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv'][n] === kind)));
+    pickButton.disabled = !a.ready.length;
+    if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
+    const part = (title, rows, empty) => el('section', {}, el('h2', {}, title, el('span', {}, String(rows.length))), rows.length ? el('ul', {}, rows.map(card)) : el('p', {className: 'empty'}, empty));
+    const what = kind === 'movie' ? 'movies' : 'shows';
+    list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), part('Coming soon', a.soon, `No upcoming ${what}.`),
+      a.watched.length ? el('details', {open: historyOpen, ontoggle: e => historyOpen = e.target.open}, el('summary', {}, `Watched (${a.watched.length})`), el('ul', {}, a.watched.map(card))) : '',
+      el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
+  }
+
+  function details(i, again) {
+    const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
+      i.services?.length ? el('p', {}, 'Streaming on ' + i.services.join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
+      el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
+        el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
+        again ? el('button', {type: 'button', onclick: () => { d.close(); pick(null, i.id); }}, 'Pick another') : '',
+        el('button', {type: 'button', className: 'danger', onclick: () => { d.close(); remove(i); }}, 'Remove')));
+  }
+
+  function pick(_, not) {
+    const ready = arrange(items, kind, today()).ready, others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
+    if (from.length) details(from[Math.floor(random() * from.length)], true);
+  }
+
+  function settings() {
+    const naming = nameForm(() => { d.close(); toast('Name saved'); });
+    const field = el('input', {type: 'password', autocomplete: 'off', placeholder: key ? 'Saved. Paste a new one to replace it' : 'Paste your TMDB key', 'aria-label': 'TMDB key'});
+    const d = sheet(root, 'Settings',
+      invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to each other.'),
+        el('button', {type: 'button', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link')) : '',
+      el('section', {}, el('h3', {}, 'Your name'), el('p', {}, 'Shown on titles added from this phone.'), naming),
+      el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
+        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))));
+  }
+
+  function useKey(k) {
+    if (k === key && tmdb) return;
+    key = k || ''; tmdb = key ? makeTmdb(key) : null; say(''); refresh();
+  }
+  draw();
+  askName();
+  store.watchSettings(s => useKey(s.tmdbKey));
+  store.subscribe((x, fromCache) => { items = x; loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
+  return {say};
+}
