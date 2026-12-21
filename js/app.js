@@ -195,10 +195,10 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }}, s)));
 
   // A list started for friends asks its first person which services they pay for, once they have given a name.
-  let fresh = false;
+  let fresh = false, asked = false;
   function welcome() {
-    if (!fresh || prefs.get('name') === null || root.querySelector('dialog')) return;
-    fresh = false;
+    if (!fresh || asked || prefs.get('name') === null || root.querySelector('dialog')) return;
+    asked = true;  // once is enough, even if an older copy of the settings arrives late
     const d = sheet(root, 'Which do you pay for?', el('p', {}, 'Tap your subscriptions. Anything not on these or a free service gets a green dollar sign. You can change this in Settings.'), chips(), el('div', {}, el('button', {type: 'button', className: 'main', onclick: () => d.close()}, 'Start our list')));
     d.addEventListener('close', () => store.saveSettings({setup: false}));
   }
