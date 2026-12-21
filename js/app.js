@@ -3,10 +3,11 @@ import {el, poster, sheet} from './dom.js';
 import {arrange, status, tidyServices} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
+import {spin} from './spin.js';
 
 const DAY = 864e5;
 
-export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random}) {
+export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random, spinMs = 3000}) {
   let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
@@ -117,9 +118,13 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
         el('button', {type: 'button', className: 'danger', onclick: () => { d.close(); remove(i); }}, 'Remove')));
   }
 
-  function pick(_, not) {
+  async function pick(_, not) {
     const ready = arrange(items, kind, today()).ready, others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
-    if (from.length) details(from[Math.floor(random() * from.length)], true);
+    if (!from.length || root.querySelector('dialog.spinning')) return;
+    const won = from[Math.floor(random() * from.length)];
+    // With one title there is nothing to spin through, and some people turn moving effects off on their phone.
+    if (spinMs && ready.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches && !await spin(root, ready, won, spinMs)) return;
+    details(ctx.find(won.id) || won, true);
   }
 
   function settings() {

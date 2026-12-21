@@ -82,3 +82,11 @@ textarea { resize: vertical; margin-bottom: 12px; }
 .danger { color: var(--bad); }
 .link { overflow-wrap: anywhere; }
 .join { display: grid; gap: 14px; padding-top: 22vh; }
+.reel { position: relative; display: block; width: calc(100% + 36px); height: 209px; margin: 0 -18px; padding: 0; border-radius: 0; background: none; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.reel:active { opacity: 1; }
+.strip { position: absolute; top: 22px; left: 50%; display: flex; gap: 12px; will-change: transform; }
+.strip .poster { width: 110px; height: 165px; border-radius: 10px; }
+.strip .winner { outline: 4px solid var(--gold); outline-offset: 3px; animation: land .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes land { from { transform: scale(.9); } 60% { transform: scale(1.1); } }
+.landed { min-height: 28px; margin: 8px 0 4px; text-align: center; color: var(--soft); }
+.landed.won { color: var(--text); font-size: 19px; font-weight: 650; }
