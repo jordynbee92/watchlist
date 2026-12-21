@@ -9,7 +9,7 @@ import {createDiscover, seedsFor} from './discover.js';
 const DAY = 864e5;
 
 export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random, spinMs = 3000}) {
-  let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
+  let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
@@ -30,22 +30,37 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
 
   const mine = () => prefs.get('name') ? {addedBy: prefs.get('name')} : {};
+  // A title with onlyFor set shows only on phones using that name. It is hidden, not locked: both phones share one list.
+  const me = () => (prefs.get('name') || '').trim(), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const own = i => !!i.onlyFor && same(i.onlyFor, me());
+  const sift = () => { items = all.filter(i => !i.onlyFor || own(i)); };
+  function justMe() {
+    const box = el('input', {type: 'checkbox', disabled: !me()});
+    return {node: el('label', {className: 'just'}, box, me() ? 'Just for me' : 'Just for me (add your name in Settings first)'), on: () => box.checked};
+  }
+  const landed = (r, only) => only ? `${r.title} is on the list, just for you` : `${r.title} is on the list`;
   const ticked = seen => seen ? {watched: true, watchedAt: now()} : {};
   const ctx = {
-    root, toast,
+    root, toast, justMe,
     find: id => items.find(i => i.id === id),
     search: async q => { if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'}); return tmdb.search(q); },
-    addFound(r, quiet, seen) {
-      const have = ctx.find(r.id);
-      if (!have) store.add({...r, ...mine(), addedAt: now(), ...ticked(seen)});
+    // Returns a way to undo it.
+    addFound(r, quiet, seen, only) {
+      const have = ctx.find(r.id), hidden = !have && all.find(i => i.id === r.id);
+      let undo = () => store.remove(r.id);
+      if (hidden) {  // the other person kept it to themselves, and now both want it
+        store.patch(r.id, {onlyFor: null, watched: !!seen, watchedAt: seen ? now() : null});
+        undo = () => store.patch(r.id, {onlyFor: hidden.onlyFor, watched: !!hidden.watched, watchedAt: hidden.watchedAt || null});
+      } else if (!have) store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
       else if (seen) store.patch(r.id, ticked(true));
       else if (!quiet) store.patch(r.id, {watched: false});  // pasting a list never puts watched titles back
       load(r);
-      if (!quiet) { kind = r.kind; draw(); toast(`${r.title} is on the list`); }
+      if (!quiet) { kind = r.kind; draw(); toast(landed(r, only)); }
+      return undo;
     },
-    addByHand(title, k, quiet, seen) {
-      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now(), ...ticked(seen)});
-      if (!quiet) { kind = k; draw(); toast(`${title} is on the list`); }
+    addByHand(title, k, quiet, seen, only) {
+      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
+      if (!quiet) { kind = k; draw(); toast(landed({title}, only)); }
     }
   };
 
@@ -55,9 +70,9 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }});
   // A title from Discover: what it is and where to watch it, before it goes on the list.
   async function preview(r) {
-    const add = seen => () => { ctx.addFound(r, true, seen); d.close(); toast(seen ? `${r.title} is in Watched` : `${r.title} is on the list`, () => store.remove(r.id)); };
+    const only = justMe(), add = seen => () => { const undo = ctx.addFound(r, true, seen, only.on()); d.close(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
     const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…'));
-    const d = sheet(root, r.title, body, el('div', {className: 'actions'}, el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
+    const d = sheet(root, r.title, body, only.node, el('div', {className: 'actions'}, el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
     let i = r;
     try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
     body.replaceChildren(...about(i), el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : ''));
@@ -88,7 +103,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   const tags = i => i.genres?.length ? el('span', {className: 'tags'}, i.genres.map(g => el('span', {}, g))) : '';
   const cost = i => costsExtra(i, today()) ? el('i', {className: 'cost', role: 'img', 'aria-label': 'Costs extra'}, '$') : '';
   const card = i => el('li', {className: 'card'}, el('button', {type: 'button', className: 'open', onclick: () => details(i)}, poster(i),
-    el('span', {}, el('b', {}, i.title), el('small', {}, cost(i), i.tmdbId && !i.refreshedAt ? 'Getting details…' : status(i, today()).label), tags(i), i.addedBy ? el('small', {}, 'Added by ' + i.addedBy) : '')), trailer(i));
+    el('span', {}, el('b', {}, i.title), el('small', {}, cost(i), i.tmdbId && !i.refreshedAt ? 'Getting details…' : status(i, today()).label), tags(i), i.onlyFor ? el('small', {className: 'mine'}, 'Just for you') : i.addedBy ? el('small', {}, 'Added by ' + i.addedBy) : '')), trailer(i));
 
   // Each phone remembers which titles were still waiting, so it can say when one comes out.
   function drawNews() {
@@ -104,7 +119,20 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
 
   function nameForm(done) {
     const field = el('input', {type: 'text', maxLength: 30, autocomplete: 'given-name', value: prefs.get('name') || '', placeholder: 'Your first name', 'aria-label': 'Your first name'});
-    return el('form', {onsubmit: e => { e.preventDefault(); prefs.set('name', field.value.trim()); done(); }}, field, el('button', {className: 'main'}, 'Save name'));
+    return el('form', {onsubmit: e => { e.preventDefault(); const was = me(); prefs.set('name', field.value.trim()); done(); renamed(was); }}, field, el('button', {className: 'main'}, 'Save name'));
+  }
+  // Just for me titles go by name, so a new name would lose sight of them. Ask, in case this phone simply had the wrong name.
+  function renamed(was) {
+    sift(); draw();
+    const left = was && me() && !same(was, me()) ? all.filter(i => i.onlyFor && same(i.onlyFor, was)) : [];
+    if (!left.length) return;
+    const n = left.length === 1 ? '1 title is' : `${left.length} titles are`;
+    const d = sheet(root, 'Keep your own titles?', el('p', {}, `${n} marked just for ${was}. If that was you, move ${left.length === 1 ? 'it' : 'them'} to ${me()}.`), el('div', {className: 'actions'},
+      el('button', {type: 'button', className: 'main', onclick: () => { left.forEach(i => store.patch(i.id, {onlyFor: me()})); d.close(); }}, 'Move to me'), el('button', {type: 'button', onclick: () => d.close()}, `Leave with ${was}`)));
+  }
+  function setOnly(i, on) {
+    store.patch(i.id, {onlyFor: on ? me() : null});
+    toast(on ? `${i.title} now shows only for you` : `${i.title} now shows for both of you`, () => store.patch(i.id, {onlyFor: on ? null : i.onlyFor}));
   }
   function askName() {
     if (prefs.get('name') !== null) return;
@@ -116,7 +144,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     drawNews();
     const a = arrange(items, kind, today());
     tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover'][n] === kind)));
-    pickButton.disabled = !a.ready.length;
+    pickButton.disabled = !shared().length;
     pickButton.hidden = kind === 'discover';
     if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
     if (kind === 'discover') { if (discover.node.parentNode !== list) list.replaceChildren(discover.node); discover.draw(); return; }
@@ -136,11 +164,14 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
         again ? el('button', {type: 'button', onclick: () => { d.close(); pick(again.genre, i.id); }}, 'Pick another') : '',
+        me() && (own(i) || (!i.onlyFor && i.addedBy && same(i.addedBy, me()))) ? el('button', {type: 'button', onclick: () => { d.close(); setOnly(i, !i.onlyFor); }}, i.onlyFor ? 'Show to both of us' : 'Just for me') : '',
         el('button', {type: 'button', className: 'danger', onclick: () => { d.close(); remove(i); }}, 'Remove')));
   }
 
+  // Pick for us is for watching together, so it leaves out titles marked just for one person.
+  const shared = () => arrange(items, kind, today()).ready.filter(i => !i.onlyFor);
   function mood() {
-    const ready = arrange(items, kind, today()).ready, count = new Map();
+    const ready = shared(), count = new Map();
     for (const g of ready.flatMap(i => i.genres || [])) count.set(g, (count.get(g) || 0) + 1);
     if (ready.length < 2 || !count.size) return pick();
     const go = genre => () => { d.close(); pick(genre); };
@@ -149,7 +180,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
 
   async function pick(genre, not) {
-    const ready = arrange(items, kind, today()).ready.filter(i => !genre || i.genres?.includes(genre)), others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
+    const ready = shared().filter(i => !genre || i.genres?.includes(genre)), others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
     if (genre && not && !others.length) return mood();  // that was the only one, so offer the other genres
     if (!from.length || root.querySelector('dialog.spinning')) return;
     const won = from[Math.floor(random() * from.length)];
@@ -181,7 +212,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   draw();
   askName();
   store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); });
-  store.subscribe((x, fromCache) => { items = x; loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
+  store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
   return {say};
 }

@@ -105,3 +105,8 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .shelf .poster { width: 118px; height: 177px; margin-bottom: 4px; border-radius: 10px; }
 .shelf b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.25; }
 .sheet .actions .main { margin: 0; }
+.just { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.just input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--gold); }
+.just:has(:disabled) { color: var(--soft); }
+.sheet .find { gap: 2px; padding-bottom: 2px; }
+.mine { color: var(--gold); }
