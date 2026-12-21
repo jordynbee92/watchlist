@@ -4,6 +4,7 @@ import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, 
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
+import {THEMES, applyTheme, known} from './theme.js';
 import {createDiscover, seedsFor} from './discover.js';
 
 const DAY = 864e5;
@@ -236,6 +237,11 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to someone who should share this list.'),
         el('button', {type: 'button', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link')) : '',
       el('section', {}, el('h3', {}, 'Your name'), el('p', {}, 'Shown on titles added from this phone.'), naming),
+      el('section', {}, el('h3', {}, 'Theme'), el('p', {}, 'Changes the look on this phone only.'), THEMES.map(([group, list]) => [el('h4', {}, group), el('div', {className: 'themes'}, list.map(([id, label]) =>
+        el('button', {type: 'button', 'data-theme': id, 'aria-pressed': String(known(prefs.get('theme')) === id), onclick: e => {
+          prefs.set('theme', id); applyTheme(id);
+          for (const b of e.currentTarget.closest('section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+        }}, label)))]).flat()),
       el('section', {}, el('h3', {}, 'Your subscriptions'), el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'),
         chips()),
       el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),

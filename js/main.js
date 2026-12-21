@@ -5,6 +5,7 @@ import {startApp} from './app.js';
 import {memoryStore} from './store.js';
 import {createTmdb} from './tmdb.js';
 import {createUpdater} from './update.js';
+import {applyTheme} from './theme.js';
 import {localToday} from './status.js';
 
 const root = document.getElementById('app'), SAVED = 'watchlist-code';
@@ -15,6 +16,8 @@ const prefs = {  // kept on this phone only
   get: k => JSON.parse(localStorage.getItem('watchlist-' + k)),
   set: (k, v) => localStorage.setItem('watchlist-' + k, JSON.stringify(v))
 };
+
+applyTheme(prefs.get('theme'));
 
 async function open(code) {
   const before = localStorage.getItem(SAVED);
