@@ -11,7 +11,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
-  const pickButton = el('button', {type: 'button', className: 'pick', onclick: pick}, 'Pick for us');
+  const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
   const again = refreshApp && el('button', {type: 'button', className: 'again', 'aria-label': 'Refresh', onclick: async () => {
     again.disabled = true;
     if (!await refreshApp()) { again.disabled = false; toast('No connection right now'); }
@@ -110,22 +110,33 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
   }
 
+  // again is set when the title came from Pick for us: {genre} it was picked from, or {} for no preference.
   function details(i, again) {
     const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), costsExtra(i, today()) ? el('p', {}, cost(i), 'Costs extra to watch') : '', el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
       i.services?.length ? el('p', {}, 'Streaming on ' + servicesFor(i).join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
       el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
-        again ? el('button', {type: 'button', onclick: () => { d.close(); pick(null, i.id); }}, 'Pick another') : '',
+        again ? el('button', {type: 'button', onclick: () => { d.close(); pick(again.genre, i.id); }}, 'Pick another') : '',
         el('button', {type: 'button', className: 'danger', onclick: () => { d.close(); remove(i); }}, 'Remove')));
   }
 
-  async function pick(_, not) {
-    const ready = arrange(items, kind, today()).ready, others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
+  function mood() {
+    const ready = arrange(items, kind, today()).ready, count = new Map();
+    for (const g of ready.flatMap(i => i.genres || [])) count.set(g, (count.get(g) || 0) + 1);
+    if (ready.length < 2 || !count.size) return pick();
+    const go = genre => () => { d.close(); pick(genre); };
+    const d = sheet(root, 'What are you in the mood for?', el('div', {className: 'moods'}, el('button', {type: 'button', className: 'main', onclick: go()}, 'No preference'),
+      [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g, n]) => el('button', {type: 'button', onclick: go(g)}, g, el('small', {}, String(n))))));
+  }
+
+  async function pick(genre, not) {
+    const ready = arrange(items, kind, today()).ready.filter(i => !genre || i.genres?.includes(genre)), others = ready.filter(i => i.id !== not), from = others.length ? others : ready;
+    if (genre && not && !others.length) return mood();  // that was the only one, so offer the other genres
     if (!from.length || root.querySelector('dialog.spinning')) return;
     const won = from[Math.floor(random() * from.length)];
     // With one title there is nothing to spin through, and some people turn moving effects off on their phone.
     if (spinMs && ready.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches && !await spin(root, ready, won, spinMs)) return;
-    details(ctx.find(won.id) || won, true);
+    details(ctx.find(won.id) || won, {genre});
   }
 
   function settings() {

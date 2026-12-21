@@ -94,3 +94,6 @@ textarea { resize: vertical; margin-bottom: 12px; }
 .typing #app > :not(dialog) { visibility: hidden; }
 .typing .sheet { border-radius: 0; padding-bottom: 20px; }
 .typing .sheet::backdrop { background: var(--bg); }
+.moods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 4px; }
+.moods button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 50px; text-align: left; }
+.sheet .moods .main { grid-column: 1 / -1; justify-content: center; margin: 0; }
