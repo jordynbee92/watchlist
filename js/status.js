@@ -14,6 +14,8 @@ export function formatDate(date, today) {
   return new Intl.DateTimeFormat('en-US', o).format(new Date(utc(date)));
 }
 
+export const addDays = (date, n) => new Date(utc(date) + n * 864e5).toISOString().slice(0, 10);
+
 function countdown(date, today) {
   const n = daysUntil(date, today);
   return `${formatDate(date, today)} · ${n === 1 ? 'tomorrow' : n + ' days'}`;
@@ -45,7 +47,7 @@ export function costsExtra(item, today) {
 
 function whereToWatch(item) {
   const s = servicesFor(item);
-  if (s.length) return 'On ' + s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
+  if (s.length) return s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
   return item.rentable ? 'Rent or buy' : item.buyable ? 'Buy only' : 'Out now';
 }
 

@@ -4,12 +4,13 @@ import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, 
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
+import {createDiscover, seedsFor} from './discover.js';
 
 const DAY = 864e5;
 
 export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random, spinMs = 3000}) {
   let items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
-  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
+  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
   const again = refreshApp && el('button', {type: 'button', className: 'again', 'aria-label': 'Refresh', onclick: async () => {
@@ -47,6 +48,20 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       if (!quiet) { kind = k; draw(); toast(`${title} is on the list`); }
     }
   };
+
+  const discover = createDiscover({today, now, find: ctx.find, open: preview, fetchRows: async () => {
+    if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
+    return tmdb.discover(today(), seedsFor(items, today()));
+  }});
+  // A title from Discover: what it is and where to watch it, before it goes on the list.
+  async function preview(r) {
+    const add = seen => () => { ctx.addFound(r, true, seen); d.close(); toast(seen ? `${r.title} is in Watched` : `${r.title} is on the list`, () => store.remove(r.id)); };
+    const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…'));
+    const d = sheet(root, r.title, body, el('div', {className: 'actions'}, el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
+    let i = r;
+    try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
+    body.replaceChildren(...about(i), el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : ''));
+  }
 
   let line = Promise.resolve();
   const load = item => line = line.then(() => fetchDetails(item));  // one at a time, so a long list does not flood TMDB
@@ -100,9 +115,11 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   function draw() {
     drawNews();
     const a = arrange(items, kind, today());
-    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv'][n] === kind)));
+    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover'][n] === kind)));
     pickButton.disabled = !a.ready.length;
+    pickButton.hidden = kind === 'discover';
     if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
+    if (kind === 'discover') { if (discover.node.parentNode !== list) list.replaceChildren(discover.node); discover.draw(); return; }
     const part = (title, rows, empty) => el('section', {}, el('h2', {}, title, el('span', {}, String(rows.length))), rows.length ? el('ul', {}, rows.map(card)) : el('p', {className: 'empty'}, empty));
     const what = kind === 'movie' ? 'movies' : 'shows';
     list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), a.theaters.length ? part('In theaters now', a.theaters) : '', part('Coming soon', a.soon, `No upcoming ${what}.`),
@@ -110,10 +127,12 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
   }
 
+  const about = i => [el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), costsExtra(i, today()) ? el('p', {}, cost(i), 'Costs extra to watch') : '', el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
+    i.services?.length ? el('p', {}, 'Streaming on ' + servicesFor(i).join(', ')) : '', i.overview ? el('p', {}, i.overview) : ''];
+
   // again is set when the title came from Pick for us: {genre} it was picked from, or {} for no preference.
   function details(i, again) {
-    const d = sheet(root, i.title, el('div', {className: 'detail'}, poster(i, 'w342'), el('div', {}, el('p', {className: 'when'}, status(i, today()).label), costsExtra(i, today()) ? el('p', {}, cost(i), 'Costs extra to watch') : '', el('p', {}, [i.kind === 'tv' ? 'TV show' : 'Movie', i.year].filter(Boolean).join(' · ')), tags(i))),
-      i.services?.length ? el('p', {}, 'Streaming on ' + servicesFor(i).join(', ')) : '', i.overview ? el('p', {}, i.overview) : '',
+    const d = sheet(root, i.title, ...about(i),
       el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
         again ? el('button', {type: 'button', onclick: () => { d.close(); pick(again.genre, i.id); }}, 'Pick another') : '',

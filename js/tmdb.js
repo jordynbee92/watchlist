@@ -1,4 +1,6 @@
 // Movie and TV details from TMDB, turned into the shape the list stores.
+import {addDays} from './status.js';
+
 const API = 'https://api.themoviedb.org/3';
 const US = 'US';
 const day = s => s ? s.slice(0, 10) : null;
@@ -39,6 +41,24 @@ export function parseTv(d) {
   return {...shared(d, 'tv'), airDate: day(d.first_air_date), nextEpisode: n?.air_date ? {date: n.air_date, season: n.season_number, episode: n.episode_number} : null};
 }
 
+const brief = (r, kind) => ({
+  id: `${kind}-${r.id}`, kind, tmdbId: r.id, title: r.title || r.name, year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: r.poster_path || null
+});
+const NOT_STORIES = [10763, 10764, 10766, 10767];  // news, reality, soaps, talk shows
+const story = r => r.poster_path && !(r.genre_ids || []).some(g => NOT_STORIES.includes(g));
+const dated = (r, kind) => ({...brief(r, kind), date: r.release_date || r.first_air_date || ''});
+
+// Titles that several of theirs lead to come first, nudged by rating. Little-seen and poorly rated ones are left out.
+export function rankPicks(lists) {
+  const score = new Map(), of = new Map();
+  for (const {kind, results} of lists) results.forEach((r, n) => {
+    if (!story(r) || r.vote_count < 200 || r.vote_average < 6.5) return;
+    const i = brief(r, kind);
+    of.set(i.id, i); score.set(i.id, (score.get(i.id) || 0) + (20 - n) * r.vote_average / 10);
+  });
+  return [...of.values()].sort((a, b) => score.get(b.id) - score.get(a.id));
+}
+
 export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
   const token = key.startsWith('eyJ');
   async function get(path, params) {
@@ -50,10 +70,23 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
   return {
     async search(query) {
       const d = await get('/search/multi', {query, include_adult: 'false', region: US});
-      return d.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => ({
-        id: `${r.media_type}-${r.id}`, kind: r.media_type, tmdbId: r.id, title: r.title || r.name,
-        year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: r.poster_path || null
-      }));
+      return d.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => brief(r, r.media_type));
+    },
+    // Everything for the Discover tab. seeds are titles from their list to find similar ones for.
+    async discover(today, seeds) {
+      const popular = async kind => (await Promise.all([1, 2].map(page => get(`/trending/${kind}/week`, {page})))).flatMap(d => d.results)
+        .filter(r => story(r) && r.original_language === 'en' && r.vote_count >= 12).map(r => dated(r, kind)).filter(i => i.date && i.date <= today);
+      const soon = async (kind, field, extra) => (await get(`/discover/${kind}`, {[field + '.gte']: addDays(today, 1), [field + '.lte']: addDays(today, 240), with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', ...extra}))
+        .results.filter(story).map(r => dated(r, kind)).filter(i => i.date > today);
+      const similar = async () => {
+        const lists = [], queue = [...seeds];
+        const worker = async () => { for (let s; (s = queue.shift());) try { lists.push({kind: s.kind, results: (await get(`/${s.kind}/${s.tmdbId}/recommendations`)).results}); } catch (e) { if (e.code === 'key') throw e; } };
+        await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+        return rankPicks(lists);
+      };
+      const [forYou, movies, shows, soonMovies, soonShows] = await Promise.all([similar(), popular('movie'), popular('tv'),
+        soon('movie', 'primary_release_date', {region: US, with_release_type: '2|3|4'}), soon('tv', 'first_air_date', {without_genres: NOT_STORIES.join()})]);
+      return {forYou, movies, shows, soonMovies, soonShows};
     },
     async details(kind, id) {
       const extra = kind === 'movie' ? 'videos,release_dates,watch/providers' : 'videos,watch/providers';
