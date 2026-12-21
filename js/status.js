@@ -46,7 +46,7 @@ export function costsExtra(item, today) {
 function whereToWatch(item) {
   const s = servicesFor(item);
   if (s.length) return 'On ' + s.slice(0, 2).join(', ') + (s.length > 2 ? ` +${s.length - 2}` : '');
-  return item.rentable ? 'Rent or buy' : 'Out now';
+  return item.rentable ? 'Rent or buy' : item.buyable ? 'Buy only' : 'Out now';
 }
 
 export function status(item, today) {

@@ -58,7 +58,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   async function refresh() {
     if (refreshed || !tmdb || !loaded) return;
     refreshed = true;
-    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn))) await load(i);
+    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn || i.buyable == null))) await load(i);
     refreshed = false;
   }
   function say(text) { notice.textContent = text; notice.hidden = !text; }

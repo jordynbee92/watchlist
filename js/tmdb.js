@@ -23,7 +23,7 @@ function shared(d, kind) {
   return {
     id: `${kind}-${d.id}`, kind, tmdbId: d.id, title: d.title || d.name, year: (d.release_date || d.first_air_date || '').slice(0, 4),
     poster: d.poster_path || null, overview: d.overview || '', trailerKey: pickTrailer(d.videos?.results),
-    genres: (d.genres || []).slice(0, 2).map(g => g.name), services: names('flatrate', 'free', 'ads'), freeOn: names('free', 'ads'), rentable: !!p.rent?.length, watchLink: p.link || null  // buy alone can be a pre-order
+    genres: (d.genres || []).slice(0, 2).map(g => g.name), services: names('flatrate', 'free', 'ads'), freeOn: names('free', 'ads'), rentable: !!p.rent?.length, buyable: !!p.buy?.length, watchLink: p.link || null  // buyable is only for the label: it can be a pre-order
   };
 }
 
