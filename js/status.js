@@ -54,6 +54,10 @@ function tvStatus(item, today) {
   return {ready: false, label: 'No release date yet', sortDate: null};
 }
 
+// The day a title first came out anywhere in the US: theaters or home for a movie, first episode for a show.
+const released = i => (i.kind === 'tv' ? i.airDate : [i.theaterDate, i.homeDate].filter(Boolean).sort()[0]) || '';
+const newest = (a, b) => released(b).localeCompare(released(a)) || (b.addedAt || 0) - (a.addedAt || 0);
+
 export function arrange(items, kind, today) {
   const out = {ready: [], soon: [], watched: []}, at = new Map();
   for (const i of items.filter(i => i.kind === kind)) {
@@ -61,8 +65,8 @@ export function arrange(items, kind, today) {
     at.set(i, s.sortDate || '9999');
     out[i.watched ? 'watched' : s.ready ? 'ready' : 'soon'].push(i);
   }
-  out.ready.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  out.ready.sort(newest);
   out.soon.sort((a, b) => at.get(a).localeCompare(at.get(b)));
-  out.watched.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0));
+  out.watched.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0) || newest(a, b));
   return out;
 }
