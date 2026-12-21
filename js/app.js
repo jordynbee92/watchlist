@@ -99,7 +99,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
     const part = (title, rows, empty) => el('section', {}, el('h2', {}, title, el('span', {}, String(rows.length))), rows.length ? el('ul', {}, rows.map(card)) : el('p', {className: 'empty'}, empty));
     const what = kind === 'movie' ? 'movies' : 'shows';
-    list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), part('Coming soon', a.soon, `No upcoming ${what}.`),
+    list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), a.theaters.length ? part('In theaters now', a.theaters) : '', part('Coming soon', a.soon, `No upcoming ${what}.`),
       a.watched.length ? el('details', {open: historyOpen, ontoggle: e => historyOpen = e.target.open}, el('summary', {}, `Watched (${a.watched.length})`), el('ul', {}, a.watched.map(card))) : '',
       el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
   }

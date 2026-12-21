@@ -38,7 +38,7 @@ export function status(item, today) {
   const homeAhead = home && home > today;
   if (available || (home && !homeAhead) || since >= (homeAhead ? REISSUE_DAYS : HOME_FALLBACK_DAYS))
     return {ready: true, label: whereToWatch(item), sortDate: home || theater || null};
-  if (since >= 0) return {ready: false, label: 'In theaters now' + (homeAhead ? ` · home ${formatDate(home, today)}` : ''), sortDate: home || theater};
+  if (since >= 0) return {ready: false, inTheaters: true, label: 'In theaters now' + (homeAhead ? ` · home ${formatDate(home, today)}` : ''), sortDate: home || theater};
   if (theater && !(homeAhead && home < theater)) return {ready: false, label: 'In theaters ' + countdown(theater, today), sortDate: theater};
   if (homeAhead) return {ready: false, label: 'At home ' + countdown(home, today), sortDate: home};
   return {ready: false, label: 'No release date yet', sortDate: null};
@@ -59,13 +59,14 @@ const released = i => (i.kind === 'tv' ? i.airDate : [i.theaterDate, i.homeDate]
 const newest = (a, b) => released(b).localeCompare(released(a)) || (b.addedAt || 0) - (a.addedAt || 0);
 
 export function arrange(items, kind, today) {
-  const out = {ready: [], soon: [], watched: []}, at = new Map();
+  const out = {ready: [], theaters: [], soon: [], watched: []}, at = new Map();
   for (const i of items.filter(i => i.kind === kind)) {
     const s = status(i, today);
     at.set(i, s.sortDate || '9999');
-    out[i.watched ? 'watched' : s.ready ? 'ready' : 'soon'].push(i);
+    out[i.watched ? 'watched' : s.ready ? 'ready' : s.inTheaters ? 'theaters' : 'soon'].push(i);
   }
   out.ready.sort(newest);
+  out.theaters.sort(newest);
   out.soon.sort((a, b) => at.get(a).localeCompare(at.get(b)));
   out.watched.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0) || newest(a, b));
   return out;
