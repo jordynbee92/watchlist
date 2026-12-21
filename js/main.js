@@ -1,6 +1,6 @@
 import {firebase} from './config.js';
 import {el} from './dom.js';
-import {readCode, inviteLink} from './code.js';
+import {makeCode, readCode, inviteLink} from './code.js';
 import {startApp} from './app.js';
 import {memoryStore} from './store.js';
 import {createTmdb} from './tmdb.js';
@@ -26,7 +26,7 @@ async function open(code) {
     if (e.code === 'permission-denied') { if (!denied) { denied = true; before && before !== code ? localStorage.setItem(SAVED, before) : localStorage.removeItem(SAVED); history.replaceState(null, '', location.pathname); join('That link does not match a list. Check it and try again.'); } }
     else app?.say('Having trouble syncing. Your list will catch up when the connection is back.');
   });
-  app = startApp(root, {store, prefs, makeTmdb: createTmdb, today, refreshApp, invite: inviteLink(location.href, code)});
+  app = startApp(root, {store, prefs, makeTmdb: createTmdb, today, refreshApp, invite: inviteLink(location.href, code), linkFor: c => inviteLink(location.href, c), newCode: makeCode});
 }
 
 function join(message = '') {
@@ -35,7 +35,15 @@ function join(message = '') {
     el('h1', {}, 'Our Watchlist'), el('p', {}, 'Paste your invite link once and this phone will remember it.'), field, note, el('button', {className: 'main'}, 'Open the list')));
 }
 
-const code = readCode(location.hash) || localStorage.getItem(SAVED);
+// Opening someone else's link must not quietly replace the list this phone already has.
+function choose(linked, mine) {
+  const go = c => () => open(c);
+  root.replaceChildren(el('div', {className: 'join'}, el('h1', {}, 'Open a different list?'), el('p', {}, 'This link is for another watchlist. This phone remembers one list at a time.'),
+    el('button', {type: 'button', className: 'main', onclick: go(mine)}, 'Keep my list'), el('button', {type: 'button', onclick: go(linked)}, 'Switch to the other list')));
+}
+
+const linked = readCode(location.hash), kept = localStorage.getItem(SAVED), code = linked || kept;
 if (!firebase) startApp(root, {store: memoryStore(), prefs, makeTmdb: createTmdb, today});
+else if (linked && kept && linked !== kept) choose(linked, kept);
 else if (code) open(code);
 else join();

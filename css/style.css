@@ -110,3 +110,4 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .just:has(:disabled) { color: var(--soft); }
 .sheet .find { gap: 2px; padding-bottom: 2px; }
 .mine { color: var(--gold); }
+.friends li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 // The shared list on Firestore. Each title is its own document, so two people adding at once never clash.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
-import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, disableNetwork, enableNetwork}
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, disableNetwork, enableNetwork, getDocs, writeBatch}
   from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 export function cloudStore(config, code, onError) {
@@ -33,6 +33,15 @@ export function cloudStore(config, code, onError) {
     patch: (id, fields) => write(updateDoc(doc(titles, id), fields)),  // fails, on purpose, if the title was removed
     remove: id => write(deleteDoc(doc(titles, id))),
     watchSettings: f => onSnapshot(list, s => f(s.data() || {}), onError),
+    // Separate lists started for friends. Only the first list may do this: the database refuses the rest.
+    invites: async () => (await getDocs(collection(list, 'invites'))).docs.map(d => ({code: d.id, ...d.data()})),
+    async startList(newCode, settings, who) {
+      if (!navigator.onLine) throw new Error('offline');
+      const b = writeBatch(db);  // both or neither
+      b.set(doc(list, 'invites', newCode), {who, at: Date.now()});
+      b.set(doc(db, 'lists', newCode), settings);
+      await Promise.race([b.commit(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 15000))]);
+    },
     saveSettings: s => write(setDoc(list, s, {merge: true}))
   };
 }

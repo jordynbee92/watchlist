@@ -8,7 +8,7 @@ import {createDiscover, seedsFor} from './discover.js';
 
 const DAY = 864e5;
 
-export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, refreshApp, random = Math.random, spinMs = 3000}) {
+export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
   let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
@@ -137,7 +137,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   function askName() {
     if (prefs.get('name') !== null) return;
     const d = sheet(root, 'Who is this?', el('p', {}, 'Your name shows on the titles you add. Tap Done to skip.'), nameForm(() => d.close()));
-    d.addEventListener('close', () => { if (prefs.get('name') === null) prefs.set('name', ''); });
+    d.addEventListener('close', () => { if (prefs.get('name') === null) prefs.set('name', ''); setTimeout(welcome); });
   }
 
   function draw() {
@@ -189,20 +189,58 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     details(ctx.find(won.id) || won, {genre});
   }
 
+  const chips = () => el('div', {className: 'chips'}, SUBSCRIPTIONS.map(s => el('button', {type: 'button', 'aria-pressed': String(subscriptions().includes(s)), onclick: e => {
+    const on = !subscriptions().includes(s), list = SUBSCRIPTIONS.filter(x => x === s ? on : subscriptions().includes(x));
+    e.currentTarget.setAttribute('aria-pressed', String(on)); setSubscriptions(list); store.saveSettings({subscriptions: list}); draw();
+  }}, s)));
+
+  // A list started for friends asks its first person which services they pay for, once they have given a name.
+  let fresh = false;
+  function welcome() {
+    if (!fresh || prefs.get('name') === null || root.querySelector('dialog')) return;
+    fresh = false;
+    const d = sheet(root, 'Which do you pay for?', el('p', {}, 'Tap your subscriptions. Anything not on these or a free service gets a green dollar sign. You can change this in Settings.'), chips(), el('div', {}, el('button', {type: 'button', className: 'main', onclick: () => d.close()}, 'Start our list')));
+    d.addEventListener('close', () => store.saveSettings({setup: false}));
+  }
+
+  // Shown only where the database allows it, which is the first list.
+  async function friends(box) {
+    let made;
+    try { made = await store.invites(); } catch { return; }
+    const name = el('input', {type: 'text', maxLength: 40, autocomplete: 'off', placeholder: 'Who is it for?', 'aria-label': 'Who is it for?'}), note = el('p', {className: 'note', role: 'status'}), list = el('ul', {className: 'friends'}), go = el('button', {className: 'main'}, 'Create their list');
+    const send = i => async e => {
+      const b = e.currentTarget, url = linkFor(i.code), text = 'Here is your own watchlist! Open this in Safari, tap Share, then Add to Home Screen:';
+      try { if (navigator.share) await navigator.share({text, url}); else { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; } }
+      catch (x) { if (x.name !== 'AbortError') b.parentNode.after(el('li', {className: 'link'}, url)); }
+    };
+    const paint = () => list.replaceChildren(...made.map(i => el('li', {}, el('span', {}, i.who), el('button', {type: 'button', onclick: send(i)}, 'Send link'))));
+    paint();
+    box.replaceChildren(el('h3', {}, 'Invite friends'), el('p', {}, 'Start a separate, empty list for friends. Their app will not show your list, and yours will not show theirs. It uses your movie info key.'), list,
+      el('form', {onsubmit: async e => {
+        e.preventDefault();
+        const who = name.value.trim(), code = newCode();
+        if (!who) { note.textContent = 'Type a name first, so you know whose list it is.'; return; }
+        go.disabled = true; note.textContent = 'Creating…';
+        try { await store.startList(code, {...(key ? {tmdbKey: key} : {}), subscriptions: [], setup: true}, who); made.push({code, who}); name.value = ''; note.textContent = `Ready. Send ${who} the link.`; paint(); }
+        catch { note.textContent = 'Could not create it. Check your connection and try again.'; }
+        go.disabled = false;
+      }}, name, go, note));
+    box.hidden = false;
+  }
+
   function settings() {
+    const others = el('section', {hidden: true});
     const naming = nameForm(() => { d.close(); toast('Name saved'); });
     const field = el('input', {type: 'password', autocomplete: 'off', placeholder: key ? 'Saved. Paste a new one to replace it' : 'Paste your TMDB key', 'aria-label': 'TMDB key'});
     const d = sheet(root, 'Settings',
-      invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to each other.'),
+      invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to someone who should share this list.'),
         el('button', {type: 'button', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link')) : '',
       el('section', {}, el('h3', {}, 'Your name'), el('p', {}, 'Shown on titles added from this phone.'), naming),
       el('section', {}, el('h3', {}, 'Your subscriptions'), el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'),
-        el('div', {className: 'chips'}, SUBSCRIPTIONS.map(s => el('button', {type: 'button', 'aria-pressed': String(subscriptions().includes(s)), onclick: e => {
-          const on = !subscriptions().includes(s), list = SUBSCRIPTIONS.filter(x => x === s ? on : subscriptions().includes(x));
-          e.currentTarget.setAttribute('aria-pressed', String(on)); setSubscriptions(list); store.saveSettings({subscriptions: list}); draw();
-        }}, s)))),
+        chips()),
       el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
-        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))));
+        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))), others);
+    if (linkFor) friends(others);
   }
 
   function useKey(k) {
@@ -211,7 +249,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
   draw();
   askName();
-  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); });
+  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); fresh = !!s.setup; welcome(); });
   store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
   return {say};
