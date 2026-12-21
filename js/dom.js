@@ -16,11 +16,12 @@ export const poster = (item, size = 'w185') => item.poster
   : el('div', {className: 'poster blank', 'aria-hidden': 'true'}, item.title.slice(0, 1));
 
 export function sheet(root, title, ...body) {
-  const d = el('dialog', {className: 'sheet', 'aria-label': title},
+  const d = el('dialog', {className: 'sheet', tabIndex: -1, 'aria-label': title},
     el('header', {}, el('h2', {}, title), el('button', {className: 'close', type: 'button', onclick: () => d.close()}, 'Done')), ...body);
   d.addEventListener('close', () => d.remove());
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   root.append(d);
   d.showModal();
+  d.focus();  // otherwise the phone draws a highlight around Done
   return d;
 }

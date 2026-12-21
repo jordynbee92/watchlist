@@ -15,7 +15,7 @@ button.quiet { background: none; color: var(--gold); }
 #app { max-width: 640px; margin: 0 auto; padding: 0 16px calc(110px + env(safe-area-inset-bottom)); }
 .top { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--bg); }
 .top h1 { font-size: 27px; }
-.top .quiet { padding-right: 0; }
+.top .quiet, .close { margin-right: -12px; padding-inline: 12px; }
 .top nav { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 14px; background: var(--raise); }
 .top nav button { background: none; color: var(--soft); min-height: 44px; }
 .top nav [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
@@ -51,7 +51,8 @@ footer button { min-height: 50px; }
 .sheet > header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 10px; background: var(--bg); }
 .sheet h2 { font-size: 22px; overflow-wrap: anywhere; }
 .sheet h3 { font-size: 18px; margin-top: 14px; }
-.close { background: none; color: var(--gold); padding-right: 0; }
+.close { background: none; color: var(--gold); }
+.sheet:focus { outline: none; }
 input, textarea { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
 textarea { resize: vertical; margin-bottom: 12px; }
 .sheet form, .sheet section { display: grid; gap: 10px; }
