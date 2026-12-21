@@ -20,7 +20,15 @@ export function cloudStore(config, code, onError) {
   setInterval(reconnect, 60000);
   return {
     reconnect,
-    subscribe: f => onSnapshot(titles, s => f(s.docs.map(d => d.data()), s.metadata.fromCache), onError),
+    subscribe(f) {
+      let first = true, confirmed = false;
+      // Metadata changes are needed to learn that an empty list really is empty, but are otherwise noise.
+      return onSnapshot(titles, {includeMetadataChanges: true}, s => {
+        const news = first || s.docChanges().length > 0 || (!confirmed && !s.metadata.fromCache);
+        first = false; confirmed = confirmed || !s.metadata.fromCache;
+        if (news) f(s.docs.map(d => d.data()), s.metadata.fromCache);
+      }, onError);
+    },
     add: item => write(setDoc(doc(titles, item.id), item, {merge: true})),
     patch: (id, fields) => write(updateDoc(doc(titles, id), fields)),  // fails, on purpose, if the title was removed
     remove: id => write(deleteDoc(doc(titles, id))),
