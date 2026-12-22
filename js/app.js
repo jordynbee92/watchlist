@@ -54,14 +54,14 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
         undo = () => store.patch(r.id, {onlyFor: hidden.onlyFor, watched: !!hidden.watched, watchedAt: hidden.watchedAt || null});
       } else if (!have) store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
       else if (seen) store.patch(r.id, ticked(true));
-      else if (!quiet) store.patch(r.id, {watched: false});  // pasting a list never puts watched titles back
+      else if (!quiet) store.patch(r.id, {watched: false});
       load(r);
       if (!quiet) { kind = r.kind; draw(); toast(landed(r, only)); }
       return undo;
     },
-    addByHand(title, k, quiet, seen, only) {
-      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
-      if (!quiet) { kind = k; draw(); toast(landed({title}, only)); }
+    addByHand(title, k, only) {
+      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now()});
+      kind = k; draw(); toast(landed({title}, only));
     }
   };
 

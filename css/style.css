@@ -13,7 +13,7 @@ html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--text); font: 17px/1.4 -apple-system, system-ui, sans-serif; }
 h1, h2, h3 { font-family: ui-rounded, -apple-system, system-ui, sans-serif; margin: 0; text-wrap: balance; }
 ul { list-style: none; margin: 0; padding: 0; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button, .actions a, .trailer { min-height: 44px; border: 0; border-radius: 12px; padding: 9px 15px; background: var(--raise); color: var(--text); text-decoration: none; cursor: pointer; touch-action: manipulation; }
 button:active, a:active { opacity: .7; }
 button:disabled { opacity: .45; }
@@ -66,16 +66,14 @@ footer button { min-height: 50px; }
 .close { background: none; color: var(--accent); }
 .sheet:focus { outline: none; }
 html:has(dialog[open]) { overflow: hidden; }
-input, textarea { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
-input:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-textarea { resize: vertical; margin-bottom: 12px; }
+input { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
+input:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .sheet form, .sheet section { display: grid; gap: 10px; }
 .sheet section p { margin: 0; }
 .sheet div > .main { width: 100%; margin-top: 12px; }
 .results button { display: flex; align-items: center; gap: 13px; width: 100%; padding: 8px 0; background: none; text-align: left; border-bottom: 1px solid var(--line); border-radius: 0; }
 .results .poster { width: 44px; height: 66px; }
 .byhand, .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
-.matches li { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .chips { margin: 6px 0 0; }
 .chips button { padding: 8px 12px; font-size: 15px; text-align: left; }
 .chips [aria-pressed=true] { background: var(--gold); color: var(--ink); }
