@@ -61,8 +61,9 @@ export const GENRES = {
   movie: LISTS.movie.map(g => ({name: g.name, movie: g})), tv: LISTS.tv.map(g => ({name: g.name, tv: g})),
   any: inOrder([...LISTS.movie.map(g => ({name: g.name, movie: g, tv: tvLike(g.name)})), ...LISTS.tv.filter(g => !LISTS.movie.some(m => tvLike(m.name) === g)).map(g => ({name: g.name, tv: g}))])
 };
-// Animated films from Pixar, DreamWorks Animation, Sony Pictures Animation and Laika. The numbers are in each studio's address on themoviedb.org.
-export const BIG_KID = {name: 'Big Kid Movies', movie: {id: 16, studios: '3|521|2251|11537'}};
+// Animated films from these studios since 2000. The numbers are in each studio's address on themoviedb.org. Disney has two: its older films are under
+// Walt Disney Feature Animation (171656). Plain Walt Disney Pictures (2) is left out, because it would bring in sequels made for video.
+export const GEMS = {name: 'Animated Gems', movie: {id: 16, studios: '6125|171656|3|521|2251|11537', since: '2000-01-01'}};
 const story = r => r.poster_path && !(r.genre_ids || []).some(g => NOT_STORIES.includes(g));
 const dated = (r, kind) => ({...brief(r, kind), date: r.release_date || r.first_air_date || ''});
 
@@ -109,7 +110,7 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
       q.with_companies = genre.studios;
       delete q['vote_average.gte']; delete q.region; delete q.with_release_type;
       if (soon) q[field + '.lte'] = addDays(today, 1095);
-      else Object.assign(q, {'vote_count.gte': 10, 'with_runtime.gte': 60});
+      else Object.assign(q, {[field + '.gte']: genre.since, 'vote_count.gte': 10, 'with_runtime.gte': 60});
     }
     if (genre?.id) q.with_genres = genre.id;
     if (genre?.word && !(q.with_keywords = await keyword(genre.word))) return {items: [], more: false};

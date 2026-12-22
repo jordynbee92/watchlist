@@ -1,6 +1,6 @@
 // The Discover tab: rows of posters for titles that are not on the list yet.
 import {el, poster, sheet} from './dom.js';
-import {GENRES, BIG_KID} from './tmdb.js';
+import {GENRES, GEMS} from './tmdb.js';
 import {formatDate} from './status.js';
 
 const FRESH = 6 * 36e5;
@@ -56,7 +56,7 @@ function createFinder({root, browse, find, open, today, changed}) {
     node.hidden = !found;
     if (!found) return;
     const {kind, when, genre} = want, list = found.filter(i => !find(i.id)), what = {any: 'movies and shows', movie: 'movies', tv: 'shows'}[kind];
-    const special = genre === BIG_KID;
+    const special = genre === GEMS;
     change.textContent = special ? 'Pick a genre' : 'Change';
     title.textContent = special ? genre.name : (genre ? genre.name + ' ' + what : {any: 'Movies and shows', movie: 'Movies', tv: 'TV shows'}[kind]) + {any: '', now: ' to watch now', soon: ' coming soon'}[when];
     note.textContent = failed || (list.length ? '' : busy ? 'Looking…' : special ? 'Nothing new here right now.' : 'Nothing new here. Try another genre.'); note.hidden = !note.textContent;
@@ -64,7 +64,7 @@ function createFinder({root, browse, find, open, today, changed}) {
     const sign = list.map(i => i.id).join();
     if (grid.dataset.sign !== sign) { grid.dataset.sign = sign; grid.replaceChildren(...list.map(i => tile(i, [kind === 'any' && (i.kind === 'tv' ? 'TV' : 'Movie'), i.date > today() ? formatDate(i.date, today()) : i.year].filter(Boolean).join(' · '), open))); }
   }
-  return {node, ask, paint, bigKid: () => show({kind: 'movie', when: 'any', genre: BIG_KID}), on: () => !!found};
+  return {node, ask, paint, gems: () => show({kind: 'movie', when: 'any', genre: GEMS}), on: () => !!found};
 }
 
 export const tile = (i, sub, open) => el('li', {}, el('button', {type: 'button', onclick: () => open(i)}, poster(i), el('b', {}, i.title), el('small', {}, sub)));
@@ -77,7 +77,7 @@ export function createDiscover({root, fetchRows, browse, find, open, today, now}
     return {key, strip, shown: '', node: el('section', {hidden: true}, el('h2', {}, title), hint ? el('p', {className: 'hint'}, hint) : '', strip)};
   });
   const feed = el('div', {}, el('button', {type: 'button', className: 'main wide mood', onclick: () => finder.ask()}, 'What are you in the mood to discover?'),
-    el('button', {type: 'button', className: 'wide special', onclick: () => finder.bigKid()}, el('b', {}, BIG_KID.name), el('small', {}, 'Pixar, DreamWorks, Sony Animation and Laika')), note, retry, rows.map(r => r.node));
+    el('button', {type: 'button', className: 'wide special', onclick: () => finder.gems()}, el('b', {}, GEMS.name), el('small', {}, 'Disney, Pixar, DreamWorks, Sony and Laika')), note, retry, rows.map(r => r.node));
   const finder = createFinder({root, browse, find, open, today, changed: paint}), node = el('div', {}, finder.node, feed);
   const say = text => { note.textContent = text; note.hidden = !text; };
 
