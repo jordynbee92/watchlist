@@ -73,10 +73,10 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   async function preview(r) {
     const only = justMe(), add = seen => () => { const undo = ctx.addFound(r, true, seen, only.on()); d.close(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
     const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…'));
-    const d = sheet(root, r.title, body, only.node, el('div', {className: 'actions'}, el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
+    const d = sheet(root, r.title, body, only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
     let i = r;
     try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
-    body.replaceChildren(...about(i), el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : ''));
+    body.replaceChildren(...about(i), actions(trailer(i), where(i)));
   }
 
   let line = Promise.resolve();
@@ -100,6 +100,9 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
   function remove(i) { store.remove(i.id); toast(`${i.title} removed`, () => store.add(i)); }
 
+  // Buttons in pairs, with the yellow one on the right, under a right thumb.
+  const actions = (main, ...rest) => { const [left = '', ...more] = rest.filter(Boolean); return el('div', {className: 'actions'}, left, main, ...more); };
+  const where = i => i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '';
   const trailer = i => el('a', {className: 'trailer', href: trailerUrl(i), target: '_blank', rel: 'noopener', 'aria-label': `${i.trailerKey ? 'Trailer' : 'Search for a trailer'}: ${i.title}`}, i.trailerKey ? 'Trailer' : 'Find trailer');
   const tags = i => i.genres?.length ? el('span', {className: 'tags'}, i.genres.map(g => el('span', {}, g))) : '';
   const cost = i => costsExtra(i, today()) ? el('i', {className: 'cost', role: 'img', 'aria-label': 'Costs extra'}, '$') : '';
@@ -128,7 +131,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     const left = was && me() && !same(was, me()) ? all.filter(i => i.onlyFor && same(i.onlyFor, was)) : [];
     if (!left.length) return;
     const n = left.length === 1 ? '1 title is' : `${left.length} titles are`;
-    const d = sheet(root, 'Keep your own titles?', el('p', {}, `${n} marked just for ${was}. If that was you, move ${left.length === 1 ? 'it' : 'them'} to ${me()}.`), el('div', {className: 'actions'},
+    const d = sheet(root, 'Keep your own titles?', el('p', {}, `${n} marked just for ${was}. If that was you, move ${left.length === 1 ? 'it' : 'them'} to ${me()}.`), actions(
       el('button', {type: 'button', className: 'main', onclick: () => { left.forEach(i => store.patch(i.id, {onlyFor: me()})); d.close(); }}, 'Move to me'), el('button', {type: 'button', onclick: () => d.close()}, `Leave with ${was}`)));
   }
   function setOnly(i, on) {
@@ -162,7 +165,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   // again is set when the title came from Pick for us: {genre} it was picked from, or {} for no preference.
   function details(i, again) {
     const d = sheet(root, i.title, ...about(i),
-      el('div', {className: 'actions'}, trailer(i), i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '',
+      actions(trailer(i), where(i),
         el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
         again ? el('button', {type: 'button', onclick: () => { d.close(); pick(again.genre, i.id); }}, 'Pick another') : '',
         me() && (own(i) || (!i.onlyFor && i.addedBy && same(i.addedBy, me()))) ? el('button', {type: 'button', onclick: () => { d.close(); setOnly(i, !i.onlyFor); }}, i.onlyFor ? 'Show to both of us' : 'Just for me') : '',
