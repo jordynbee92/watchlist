@@ -1,5 +1,5 @@
 // Keeps the app on the phone so the list opens offline. Raise VERSION to ship an update.
-const VERSION = 'watchlist-26';
+const VERSION = 'watchlist-27';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/main.js', 'js/app.js', 'js/dom.js', 'js/add.js', 'js/status.js', 'js/tmdb.js',
   'js/code.js', 'js/store.js', 'js/update.js', 'js/spin.js', 'js/theme.js', 'js/discover.js', 'js/popular.js', 'js/cloud.js', 'js/config.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',

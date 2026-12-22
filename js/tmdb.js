@@ -61,6 +61,8 @@ export const GENRES = {
   movie: LISTS.movie.map(g => ({name: g.name, movie: g})), tv: LISTS.tv.map(g => ({name: g.name, tv: g})),
   any: inOrder([...LISTS.movie.map(g => ({name: g.name, movie: g, tv: tvLike(g.name)})), ...LISTS.tv.filter(g => !LISTS.movie.some(m => tvLike(m.name) === g)).map(g => ({name: g.name, tv: g}))])
 };
+// Animated films from Pixar, DreamWorks Animation, Sony Pictures Animation and Laika. The numbers are in each studio's address on themoviedb.org.
+export const BIG_KID = {name: 'Big Kid Movies', movie: {id: 16, studios: '3|521|2251|11537'}};
 const story = r => r.poster_path && !(r.genre_ids || []).some(g => NOT_STORIES.includes(g));
 const dated = (r, kind) => ({...brief(r, kind), date: r.release_date || r.first_air_date || ''});
 
@@ -103,6 +105,12 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
     const field = kind === 'movie' ? 'primary_release_date' : 'first_air_date', q = {with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', page};
     if (soon) Object.assign(q, {[field + '.gte']: addDays(today, 1), [field + '.lte']: addDays(today, 365)}, kind === 'movie' ? {region: US, with_release_type: '2|3|4'} : {});
     else Object.assign(q, {[field + '.lte']: today, 'vote_count.gte': kind === 'movie' ? 100 : 10, 'vote_average.gte': 6}, atHome ? {watch_region: US, with_watch_monetization_types: 'flatrate|free|ads|rent|buy'} : {});
+    if (genre?.studios) {  // everything they made, apart from shorts; films not out yet often have no length listed, and are announced years ahead
+      q.with_companies = genre.studios;
+      delete q['vote_average.gte']; delete q.region; delete q.with_release_type;
+      if (soon) q[field + '.lte'] = addDays(today, 1095);
+      else Object.assign(q, {'vote_count.gte': 10, 'with_runtime.gte': 60});
+    }
     if (genre?.id) q.with_genres = genre.id;
     if (genre?.word && !(q.with_keywords = await keyword(genre.word))) return {items: [], more: false};
     if (kind === 'tv' && !NOT_STORIES.includes(genre?.id)) q.without_genres = NOT_STORIES.join();

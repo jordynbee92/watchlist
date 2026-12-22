@@ -114,6 +114,7 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .shelf b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.25; }
 .sheet .actions .main { margin: 0; }
 .service { margin-top: 0; border-bottom: 1px solid var(--line); }
+.special { display: grid; justify-items: center; gap: 1px; margin-top: 10px; }
 section + .service { margin-top: 10px; border-top: 1px solid var(--line); }
 .service summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; color: var(--text); font-size: 19px; font-weight: 650; list-style: none; }
 .service summary::-webkit-details-marker { display: none; }
