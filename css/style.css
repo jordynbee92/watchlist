@@ -121,10 +121,10 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .either { display: grid; grid-template-columns: 1fr 1.2fr 1.4fr; padding: 3px; border-radius: 14px; background: var(--raise); }
 .either button { padding-inline: 4px; background: none; color: var(--soft); }
 .either [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
-.just { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.just { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; margin-top: 16px; border-block: 1px solid var(--line); }
+div:has(> .actions) + .actions { margin-top: 10px; }
 .just input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--gold); }
 .just:has(:disabled) { color: var(--soft); }
-.sheet .find { gap: 2px; padding-bottom: 2px; }
 .mine { color: var(--accent); }
 .friends li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

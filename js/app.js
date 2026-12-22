@@ -35,14 +35,14 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   const me = () => (prefs.get('name') || '').trim(), same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const own = i => !!i.onlyFor && same(i.onlyFor, me());
   const sift = () => { items = all.filter(i => !i.onlyFor || own(i)); };
-  function justMe(on = false) {
-    const box = el('input', {type: 'checkbox', checked: on, disabled: !me()});
-    return {node: el('label', {className: 'just'}, box, me() ? 'Just for me' : 'Just for me (add your name in Settings first)'), on: () => box.checked};
+  function justMe() {
+    const box = el('input', {type: 'checkbox', disabled: !me()});
+    return {node: el('label', {className: 'just'}, me() ? 'Just for me' : 'Just for me (add your name in Settings first)', box), on: () => box.checked};
   }
   const landed = (r, only) => only ? `${r.title} is on the list, just for you` : `${r.title} is on the list`;
   const ticked = seen => seen ? {watched: true, watchedAt: now()} : {};
   const ctx = {
-    root, toast, justMe, preview,
+    root, toast, preview,
     find: id => items.find(i => i.id === id),
     search: async q => { if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'}); return tmdb.search(q); },
     // Returns a way to undo it.
@@ -57,9 +57,9 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       load(r);
       return undo;
     },
-    addByHand(title, k, only) {
-      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now()});
-      kind = k; draw(); toast(landed({title}, only));
+    addByHand(title, k) {
+      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now()});
+      kind = k; draw(); toast(landed({title}));
     }
   };
 
@@ -72,16 +72,16 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }});
   // A title from Discover or a search: what it is and where to watch it, before it goes on the list.
   // A search passes finish, which closes it once they decide, and the page behind moves to where the title landed.
-  async function preview(r, {ticked: on, finish} = {}) {
-    const have = ctx.find(r.id), only = justMe(on), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; draw(); } };
+  async function preview(r, finish) {
+    const have = ctx.find(r.id), only = justMe(), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; draw(); } };
     const add = seen => () => { const undo = ctx.addFound(r, seen, only.on()); leave(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
-    const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…'));
-    const d = sheet(root, r.title, body, ...have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.')]
-      : have ? [el('p', {className: 'note'}, 'You marked this watched.'), actions(el('button', {type: 'button', className: 'main', onclick: () => { leave(); setWatched(have, false); }}, 'Put back on the list'))]
-      : [only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it'))]);
+    const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…')), look = el('div');
+    const d = sheet(root, r.title, body, ...have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.'), look]
+      : have ? [el('p', {className: 'note'}, 'You marked this watched.'), look, actions(el('button', {type: 'button', className: 'main', onclick: () => { leave(); setWatched(have, false); }}, 'Put back on the list'))]
+      : [only.node, look, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it'))]);
     let i = r;
     try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
-    body.replaceChildren(...about(i), actions(trailer(i), where(i)));
+    body.replaceChildren(...about(i)); look.replaceChildren(actions(trailer(i), where(i)));
   }
 
   let line = Promise.resolve();
