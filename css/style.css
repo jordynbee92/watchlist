@@ -118,8 +118,8 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .grid .poster { width: 100%; height: auto; aspect-ratio: 2 / 3; }
 .found h2 { display: block; }
 .asks { display: grid; gap: 10px; margin-bottom: 14px; }
-.either { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 14px; background: var(--raise); }
-.either button { background: none; color: var(--soft); }
+.either { display: grid; grid-template-columns: 1fr 1.2fr 1.4fr; padding: 3px; border-radius: 14px; background: var(--raise); }
+.either button { padding-inline: 4px; background: none; color: var(--soft); }
 .either [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
 .just { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .just input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--gold); }

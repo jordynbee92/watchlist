@@ -14,22 +14,22 @@ export function seedsFor(items, today, most = 24) {
 
 // Asks what they feel like, then shows a page of just that.
 function createFinder({root, browse, find, open, today, changed}) {
-  let want = {kind: 'movie', soon: false}, found = null, page = 0, more = false, turn = 0, busy = false, failed = '';
+  let want = {kind: 'any', when: 'any'}, found = null, page = 0, more = false, turn = 0, busy = false, failed = '';
   const title = el('h2'), note = el('p', {className: 'empty', role: 'status'}), grid = el('ul', {className: 'shelf grid'});
   const next = el('button', {type: 'button', className: 'wide', onclick: () => load()});
   const node = el('section', {className: 'found', hidden: true}, title, el('div', {className: 'actions'}, el('button', {type: 'button', onclick: () => { found = null; turn++; busy = false; changed(); }}, 'Back to Discover'), el('button', {type: 'button', className: 'main', onclick: ask}, 'Change')), note, grid, next);
 
   function ask() {
-    let {kind, soon} = want;
+    let {kind, when} = want;
     const genres = el('div', {className: 'moods'});
     const choice = (label, options, get, set) => {
       const buttons = options.map(([value, text]) => el('button', {type: 'button', 'aria-pressed': String(value === get()), onclick: () => { set(value); buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(options[n][0] === value))); list(); }}, text));
       return el('div', {className: 'either', role: 'group', 'aria-label': label}, buttons);
     };
-    const go = genre => () => { want = {kind, soon, genre}; d.close(); found = []; page = 0; more = false; grid.replaceChildren(); changed(); scrollTo(0, 0); load(true); };
+    const go = genre => () => { want = {kind, when, genre}; d.close(); found = []; page = 0; more = false; grid.replaceChildren(); changed(); scrollTo(0, 0); load(true); };
     const list = () => genres.replaceChildren(el('button', {type: 'button', className: 'main', onclick: go()}, 'Any genre'), ...GENRES[kind].map(g => el('button', {type: 'button', onclick: go(g)}, g.name)));
     const d = sheet(root, 'What are you in the mood to discover?', el('div', {className: 'asks'},
-      choice('Movie or TV show', [['movie', 'Movies'], ['tv', 'TV Shows']], () => kind, v => kind = v), choice('Out yet or not', [[false, 'Watch now'], [true, 'Coming soon']], () => soon, v => soon = v)), genres);
+      choice('Movie or TV show', [['any', 'Both'], ['movie', 'Movies'], ['tv', 'TV Shows']], () => kind, v => kind = v), choice('Out yet or not', [['any', 'Both'], ['now', 'Watch now'], ['soon', 'Coming soon']], () => when, v => when = v)), genres);
     list();
   }
   async function load(fresh) {
@@ -53,12 +53,12 @@ function createFinder({root, browse, find, open, today, changed}) {
   function paint() {
     node.hidden = !found;
     if (!found) return;
-    const {kind, soon, genre} = want, list = found.filter(i => !find(i.id)), what = kind === 'movie' ? 'movies' : 'shows';
-    title.textContent = `${genre ? genre.name + ' ' + what : kind === 'movie' ? 'Movies' : 'TV shows'} ${soon ? 'coming soon' : 'to watch now'}`;
+    const {kind, when, genre} = want, list = found.filter(i => !find(i.id)), what = {any: 'movies and shows', movie: 'movies', tv: 'shows'}[kind];
+    title.textContent = (genre ? genre.name + ' ' + what : {any: 'Movies and shows', movie: 'Movies', tv: 'TV shows'}[kind]) + {any: '', now: ' to watch now', soon: ' coming soon'}[when];
     note.textContent = failed || (list.length ? '' : busy ? 'Looking…' : 'Nothing new here. Try another genre.'); note.hidden = !note.textContent;
     next.hidden = !failed && !(more && list.length); next.disabled = busy; next.textContent = failed ? 'Try again' : busy ? 'Looking…' : 'Show more';
     const sign = list.map(i => i.id).join();
-    if (grid.dataset.sign !== sign) { grid.dataset.sign = sign; grid.replaceChildren(...list.map(i => tile(i, soon ? formatDate(i.date, today()) : i.year, open))); }
+    if (grid.dataset.sign !== sign) { grid.dataset.sign = sign; grid.replaceChildren(...list.map(i => tile(i, [kind === 'any' && (i.kind === 'tv' ? 'TV' : 'Movie'), i.date > today() ? formatDate(i.date, today()) : i.year].filter(Boolean).join(' · '), open))); }
   }
   return {node, ask, paint, on: () => !!found};
 }
