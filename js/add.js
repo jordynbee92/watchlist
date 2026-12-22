@@ -1,4 +1,4 @@
-// Adding titles: search for one, or add it by hand.
+// Adding titles: search for one and look at it first, or add it by hand.
 import {el, poster, sheet} from './dom.js';
 
 const KIND = {movie: 'Movie', tv: 'TV show'};
@@ -25,8 +25,8 @@ export function openAdd(ctx) {
       note.textContent = found.length ? '' : 'No matches.';
       results.replaceChildren(...found.map(r => {
         const have = ctx.find(r.id);
-        return el('li', {}, el('button', {type: 'button', disabled: have && !have.watched, onclick: () => { ctx.addFound(r, false, false, only.on()); d.close(); }},
-          poster(r, 'w92'), el('span', {}, el('b', {}, r.title), el('small', {}, [KIND[r.kind], r.year, have && (have.watched ? 'watched, tap to put back' : 'on the list')].filter(Boolean).join(' · ')))));
+        return el('li', {}, el('button', {type: 'button', onclick: () => { input.blur(); ctx.preview(r, {ticked: only.on(), finish: () => d.close()}); }},
+          poster(r, 'w92'), el('span', {}, el('b', {}, r.title), el('small', {}, [KIND[r.kind], r.year, have && (have.watched ? 'watched' : 'on the list')].filter(Boolean).join(' · ')))));
       }));
     } catch (e) {
       if (mine !== turn) return;

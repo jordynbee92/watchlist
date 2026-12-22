@@ -35,18 +35,18 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   const me = () => (prefs.get('name') || '').trim(), same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const own = i => !!i.onlyFor && same(i.onlyFor, me());
   const sift = () => { items = all.filter(i => !i.onlyFor || own(i)); };
-  function justMe() {
-    const box = el('input', {type: 'checkbox', disabled: !me()});
+  function justMe(on = false) {
+    const box = el('input', {type: 'checkbox', checked: on, disabled: !me()});
     return {node: el('label', {className: 'just'}, box, me() ? 'Just for me' : 'Just for me (add your name in Settings first)'), on: () => box.checked};
   }
   const landed = (r, only) => only ? `${r.title} is on the list, just for you` : `${r.title} is on the list`;
   const ticked = seen => seen ? {watched: true, watchedAt: now()} : {};
   const ctx = {
-    root, toast, justMe,
+    root, toast, justMe, preview,
     find: id => items.find(i => i.id === id),
     search: async q => { if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'}); return tmdb.search(q); },
     // Returns a way to undo it.
-    addFound(r, quiet, seen, only) {
+    addFound(r, seen, only) {
       const have = ctx.find(r.id), hidden = !have && all.find(i => i.id === r.id);
       let undo = () => store.remove(r.id);
       if (hidden) {  // the other person kept it to themselves, and now both want it
@@ -54,9 +54,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
         undo = () => store.patch(r.id, {onlyFor: hidden.onlyFor, watched: !!hidden.watched, watchedAt: hidden.watchedAt || null});
       } else if (!have) store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
       else if (seen) store.patch(r.id, ticked(true));
-      else if (!quiet) store.patch(r.id, {watched: false});
       load(r);
-      if (!quiet) { kind = r.kind; draw(); toast(landed(r, only)); }
       return undo;
     },
     addByHand(title, k, only) {
@@ -72,11 +70,15 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
     return tmdb.discover(today(), seedsFor(items, today()));
   }});
-  // A title from Discover: what it is and where to watch it, before it goes on the list.
-  async function preview(r) {
-    const only = justMe(), add = seen => () => { const undo = ctx.addFound(r, true, seen, only.on()); d.close(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
+  // A title from Discover or a search: what it is and where to watch it, before it goes on the list.
+  // A search passes finish, which closes it once they decide, and the page behind moves to where the title landed.
+  async function preview(r, {ticked: on, finish} = {}) {
+    const have = ctx.find(r.id), only = justMe(on), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; draw(); } };
+    const add = seen => () => { const undo = ctx.addFound(r, seen, only.on()); leave(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
     const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…'));
-    const d = sheet(root, r.title, body, only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')));
+    const d = sheet(root, r.title, body, ...have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.')]
+      : have ? [el('p', {className: 'note'}, 'You marked this watched.'), actions(el('button', {type: 'button', className: 'main', onclick: () => { leave(); setWatched(have, false); }}, 'Put back on the list'))]
+      : [only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it'))]);
     let i = r;
     try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
     body.replaceChildren(...about(i), actions(trailer(i), where(i)));
