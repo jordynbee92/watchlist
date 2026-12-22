@@ -11,7 +11,7 @@ import {createPopular} from './popular.js';
 const DAY = 864e5;
 
 export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
-  let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
+  let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, onlyMine = false, refreshed = false;
   const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover'], ['popular', 'Popular']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
@@ -60,7 +60,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     },
     addByHand(title, k) {
       store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now()});
-      kind = k; draw(); toast(landed({title}));
+      kind = k; onlyMine = false; draw(); toast(landed({title}));
     }
   };
 
@@ -78,7 +78,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   // A title from Discover, Popular or a search: what it is and where to watch it, before it goes on the list.
   // A search passes finish, which closes it once they decide, and the page behind moves to where the title landed.
   async function preview(r, finish) {
-    const have = ctx.find(r.id), only = justMe(), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; draw(); } };
+    const have = ctx.find(r.id), only = justMe(), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; if (!only.on() && !(have && own(have))) onlyMine = false; draw(); } };  // the filter must not hide what they just added
     const add = seen => () => { const undo = ctx.addFound(r, seen, only.on()); leave(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
     const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…')), look = el('div');
     const d = sheet(root, r.title, body, ...have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.'), look]
@@ -156,7 +156,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
 
   function draw() {
     drawNews();
-    const a = arrange(items, kind, today());
+    const mineOnly = onlyMine && !!me(), a = arrange(mineOnly ? items.filter(own) : items, kind, today());
     tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover', 'popular'][n] === kind)));
     pickButton.disabled = !shared().length;
     const page = {discover, popular}[kind];
@@ -165,7 +165,9 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (page) { if (page.node.parentNode !== list) list.replaceChildren(page.node); page.draw(); return; }
     const part = (title, rows, empty) => el('section', {}, el('h2', {}, title, el('span', {}, String(rows.length))), rows.length ? el('ul', {}, rows.map(card)) : el('p', {className: 'empty'}, empty));
     const what = kind === 'movie' ? 'movies' : 'shows';
-    list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), a.theaters.length ? part('In theaters now', a.theaters) : '', part('Coming soon', a.soon, `No upcoming ${what}.`),
+    const filter = me() ? el('button', {type: 'button', className: 'filter', 'aria-pressed': String(mineOnly), onclick: () => { onlyMine = !onlyMine; draw(); }}, 'Just for me') : '';
+    if (mineOnly && !Object.values(a).some(rows => rows.length)) return list.replaceChildren(filter, el('p', {className: 'empty'}, `No ${what} are marked just for you. To mark one you added, open it and tap Just for me.`));
+    list.replaceChildren(filter, part('Ready to watch', a.ready, mineOnly ? `None of your own ${what} are ready yet.` : `No ${what} ready yet. Tap Add to find one.`), a.theaters.length ? part('In theaters now', a.theaters) : '', part('Coming soon', a.soon, mineOnly ? `None of your own ${what} are coming up.` : `No upcoming ${what}.`),
       a.watched.length ? el('details', {open: historyOpen, ontoggle: e => historyOpen = e.target.open}, el('summary', {}, `Watched (${a.watched.length})`), el('ul', {}, a.watched.map(card))) : '',
       el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
   }

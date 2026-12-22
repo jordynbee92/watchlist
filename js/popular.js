@@ -48,7 +48,7 @@ export function createPopular({services, fetchFor, find, open, today, now, prefs
     if (sign !== shown) {
       shown = sign;
       for (const n of names) if (!sections.has(n)) sections.set(n, section(n));
-      node.replaceChildren(el('section', {}, el('h2', {}, 'Popular on your services'), el('p', {className: 'hint'}, names.length ? 'Tap one to open it. Ranked by The Movie Database, so it won’t match each app’s own top 10.' : 'Pick the services you pay for in Settings to see what’s popular on them.')), ...names.map(n => sections.get(n).box));
+      node.replaceChildren(el('section', {}, el('h2', {}, 'Popular on your services'), names.length ? '' : el('p', {className: 'hint'}, 'Pick the services you pay for in Settings to see what’s popular on them.')), ...names.map(n => sections.get(n).box));
     }
     for (const n of names) sections.get(n).draw();
   }
