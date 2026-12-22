@@ -45,6 +45,15 @@ const brief = (r, kind) => ({
   id: `${kind}-${r.id}`, kind, tmdbId: r.id, title: r.title || r.name, year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: r.poster_path || null
 });
 const NOT_STORIES = [10763, 10764, 10766, 10767];  // news, reality, soaps, talk shows
+// What they can ask Discover for. TMDB has no TV genre for some of these, so those go by its keyword of the same name.
+const byId = (...pairs) => pairs.map(([name, id]) => ({name, id})), byWord = (...names) => names.map(name => ({name, word: name.toLowerCase()}));
+const inOrder = list => list.sort((a, b) => a.name.localeCompare(b.name));
+export const GENRES = {
+  movie: inOrder([...byId(['Action', 28], ['Adventure', 12], ['Animation', 16], ['Comedy', 35], ['Crime', 80], ['Documentary', 99], ['Drama', 18], ['Family', 10751], ['Fantasy', 14], ['History', 36], ['Horror', 27],
+    ['Music', 10402], ['Mystery', 9648], ['Romance', 10749], ['Science Fiction', 878], ['Thriller', 53], ['War', 10752], ['Western', 37]), ...byWord('Superhero')]),
+  tv: inOrder([...byId(['Action & Adventure', 10759], ['Animation', 16], ['Comedy', 35], ['Crime', 80], ['Documentary', 99], ['Drama', 18], ['Family', 10751], ['Kids', 10762], ['Mystery', 9648], ['Reality', 10764],
+    ['Sci-Fi & Fantasy', 10765], ['Soap', 10766], ['Talk Show', 10767], ['War & Politics', 10768], ['Western', 37]), ...byWord('Horror', 'Romance', 'Superhero', 'Thriller', 'True Crime')])
+};
 const story = r => r.poster_path && !(r.genre_ids || []).some(g => NOT_STORIES.includes(g));
 const dated = (r, kind) => ({...brief(r, kind), date: r.release_date || r.first_air_date || ''});
 
@@ -87,6 +96,25 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
       const [forYou, movies, shows, soonMovies, soonShows] = await Promise.all([similar(), popular('movie'), popular('tv'),
         soon('movie', 'primary_release_date', {region: US, with_release_type: '2|3|4'}), soon('tv', 'first_air_date', {without_genres: NOT_STORIES.join()})]);
       return {forYou, movies, shows, soonMovies, soonShows};
+    },
+    // One page of titles they asked for: a kind, a genre (or none), and either watchable at home now or not out yet.
+    async browse({kind, soon, genre}, today, page = 1) {
+      const field = kind === 'movie' ? 'primary_release_date' : 'first_air_date', q = {with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', page};
+      if (soon) Object.assign(q, {[field + '.gte']: addDays(today, 1), [field + '.lte']: addDays(today, 365)}, kind === 'movie' ? {region: US, with_release_type: '2|3|4'} : {});
+      else Object.assign(q, {[field + '.lte']: today, watch_region: US, with_watch_monetization_types: 'flatrate|free|ads|rent|buy', 'vote_count.gte': kind === 'movie' ? 100 : 10, 'vote_average.gte': 6});
+      if (genre?.id) q.with_genres = genre.id;
+      if (genre?.word) {
+        let word;
+        for (let n = 1, pages = 1; !word && n <= Math.min(pages, 5); n++) {  // the plain word can sit below longer ones like "folk horror"
+          const d = await get('/search/keyword', {query: genre.word, page: n});
+          word = d.results.find(k => k.name.toLowerCase() === genre.word); pages = d.total_pages || 1;
+        }
+        if (!word) return {items: [], more: false};
+        q.with_keywords = word.id;
+      }
+      if (kind === 'tv' && !NOT_STORIES.includes(genre?.id)) q.without_genres = NOT_STORIES.join();
+      const d = await get('/discover/' + kind, q);
+      return {items: d.results.filter(r => r.poster_path).map(r => dated(r, kind)).filter(i => i.date && (i.date > today) === !!soon), more: page < d.total_pages};
     },
     async details(kind, id) {
       const extra = kind === 'movie' ? 'videos,release_dates,watch/providers' : 'videos,watch/providers';

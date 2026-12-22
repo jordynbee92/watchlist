@@ -112,6 +112,15 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .shelf .poster { width: 118px; height: 177px; margin-bottom: 4px; border-radius: 10px; }
 .shelf b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.25; }
 .sheet .actions .main { margin: 0; }
+.wide { width: 100%; min-height: 50px; margin-top: 16px; }
+.shelf.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; margin: 14px 0 0; padding: 0; overflow: visible; }
+.grid li { width: auto; }
+.grid .poster { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+.found h2 { display: block; }
+.asks { display: grid; gap: 10px; margin-bottom: 14px; }
+.either { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 14px; background: var(--raise); }
+.either button { background: none; color: var(--soft); }
+.either [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
 .just { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .just input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--gold); }
 .just:has(:disabled) { color: var(--soft); }

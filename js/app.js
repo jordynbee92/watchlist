@@ -65,7 +65,10 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     }
   };
 
-  const discover = createDiscover({today, now, find: ctx.find, open: preview, fetchRows: async () => {
+  const discover = createDiscover({root, today, now, find: ctx.find, open: preview, browse: async (want, page) => {
+    if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
+    return tmdb.browse(want, today(), page);
+  }, fetchRows: async () => {
     if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
     return tmdb.discover(today(), seedsFor(items, today()));
   }});
