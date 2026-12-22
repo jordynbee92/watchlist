@@ -49,6 +49,7 @@ export function createPopular({services, fetchFor, find, open, today, now, prefs
       shown = sign;
       for (const n of names) if (!sections.has(n)) sections.set(n, section(n));
       node.replaceChildren(el('section', {}, el('h2', {}, 'Popular on your services'), names.length ? '' : el('p', {className: 'hint'}, 'Pick the services you pay for in Settings to see what’s popular on them.')), ...names.map(n => sections.get(n).box));
+      if (names.length) sections.get(names[0]).box.open = true;  // the top one starts open whatever was saved, so there are posters right away
     }
     for (const n of names) sections.get(n).draw();
   }
