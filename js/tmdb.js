@@ -1,5 +1,5 @@
 // Movie and TV details from TMDB, turned into the shape the list stores.
-import {addDays} from './status.js';
+import {addDays, tidyServices} from './status.js';
 
 const API = 'https://api.themoviedb.org/3';
 const US = 'US';
@@ -92,6 +92,13 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
     }
     return words.get(name);
   }
+  // TMDB's numbers for a service. One service can have several: with ads, as a channel inside another app, and so on.
+  const known = {};
+  async function idsFor(kind, service) {
+    const all = known[kind] ||= (await get('/watch/providers/' + kind, {watch_region: US})).results;
+    const name = p => tidyServices([p.provider_name])[0].replace(/^Apple TV(?:\+| Plus)$/i, 'Apple TV').replace(/^Max$/i, 'HBO Max').toLowerCase();
+    return all.filter(p => name(p) === service.toLowerCase()).map(p => p.provider_id);
+  }
   async function part(kind, soon, atHome, genre, today, page) {
     const field = kind === 'movie' ? 'primary_release_date' : 'first_air_date', q = {with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', page};
     if (soon) Object.assign(q, {[field + '.gte']: addDays(today, 1), [field + '.lte']: addDays(today, 365)}, kind === 'movie' ? {region: US, with_release_type: '2|3|4'} : {});
@@ -130,6 +137,17 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
       const items = [];
       for (let n = 0; lists.some(l => n < l.items.length); n++) for (const l of lists) if (l.items[n]) items.push(l.items[n]);  // take turns, so no kind crowds out another
       return {items, more: lists.some(l => l.more)};
+    },
+    // The ten most popular movies and shows on one service, by TMDB's own score.
+    async popularOn(service, today) {
+      const top = async (kind, field, extra) => {
+        const ids = await idsFor(kind, service);
+        if (!ids.length) return [];
+        const d = await get('/discover/' + kind, {watch_region: US, with_watch_providers: ids.join('|'), with_watch_monetization_types: 'flatrate|free|ads', [field + '.lte']: today, with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', ...extra});
+        return d.results.filter(r => r.poster_path).slice(0, 10).map(r => dated(r, kind));
+      };
+      const [movies, shows] = await Promise.all([top('movie', 'primary_release_date'), top('tv', 'first_air_date', {without_genres: NOT_STORIES.join()})]);
+      return {movies, shows};
     },
     async details(kind, id) {
       const extra = kind === 'movie' ? 'videos,release_dates,watch/providers' : 'videos,watch/providers';

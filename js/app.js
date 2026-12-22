@@ -6,12 +6,13 @@ import {openAdd} from './add.js';
 import {spin} from './spin.js';
 import {THEMES, applyTheme, known} from './theme.js';
 import {createDiscover, seedsFor} from './discover.js';
+import {createPopular} from './popular.js';
 
 const DAY = 864e5;
 
 export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
   let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, refreshed = false;
-  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
+  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover'], ['popular', 'Popular']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
   const again = refreshApp && el('button', {type: 'button', className: 'again', 'aria-label': 'Refresh', onclick: async () => {
@@ -70,7 +71,11 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
     return tmdb.discover(today(), seedsFor(items, today()));
   }});
-  // A title from Discover or a search: what it is and where to watch it, before it goes on the list.
+  const popular = createPopular({services: subscriptions, prefs, today, now, find: ctx.find, open: preview, fetchFor: async name => {
+    if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
+    return tmdb.popularOn(name, today());
+  }});
+  // A title from Discover, Popular or a search: what it is and where to watch it, before it goes on the list.
   // A search passes finish, which closes it once they decide, and the page behind moves to where the title landed.
   async function preview(r, finish) {
     const have = ctx.find(r.id), only = justMe(), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; draw(); } };
@@ -152,11 +157,12 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   function draw() {
     drawNews();
     const a = arrange(items, kind, today());
-    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover'][n] === kind)));
+    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover', 'popular'][n] === kind)));
     pickButton.disabled = !shared().length;
-    pickButton.hidden = kind === 'discover';
+    const page = {discover, popular}[kind];
+    pickButton.hidden = !!page;
     if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
-    if (kind === 'discover') { if (discover.node.parentNode !== list) list.replaceChildren(discover.node); discover.draw(); return; }
+    if (page) { if (page.node.parentNode !== list) list.replaceChildren(page.node); page.draw(); return; }
     const part = (title, rows, empty) => el('section', {}, el('h2', {}, title, el('span', {}, String(rows.length))), rows.length ? el('ul', {}, rows.map(card)) : el('p', {className: 'empty'}, empty));
     const what = kind === 'movie' ? 'movies' : 'shows';
     list.replaceChildren(part('Ready to watch', a.ready, `No ${what} ready yet. Tap Add to find one.`), a.theaters.length ? part('In theaters now', a.theaters) : '', part('Coming soon', a.soon, `No upcoming ${what}.`),

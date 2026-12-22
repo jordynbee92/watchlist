@@ -28,8 +28,9 @@ button.quiet { background: none; color: var(--accent); }
 .again:disabled { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .again:disabled { animation: none; } }
-.top nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 14px; background: var(--raise); }
+.top nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, auto); padding: 3px; border-radius: 14px; background: var(--raise); }
 .top nav button { padding-inline: 6px; background: none; color: var(--soft); min-height: 44px; }
+@media (max-width: 360px) { .top nav button { padding-inline: 2px; font-size: 15px; } }
 .top nav [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
 main section { margin-top: 20px; }
 main h2 { display: flex; justify-content: space-between; font-size: 20px; margin-bottom: 4px; }
@@ -112,6 +113,14 @@ footer .pick[hidden] + .main { grid-column: 1 / -1; }
 .shelf .poster { width: 118px; height: 177px; margin-bottom: 4px; border-radius: 10px; }
 .shelf b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.25; }
 .sheet .actions .main { margin: 0; }
+.service { margin-top: 0; border-bottom: 1px solid var(--line); }
+section + .service { margin-top: 10px; border-top: 1px solid var(--line); }
+.service summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; color: var(--text); font-size: 19px; font-weight: 650; list-style: none; }
+.service summary::-webkit-details-marker { display: none; }
+.service summary::after { content: ''; width: 9px; height: 9px; margin-right: 6px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.service[open] summary::after { transform: rotate(-135deg); }
+.service h3 { color: var(--soft); font-size: 16px; }
+.service > div { margin-bottom: 14px; }
 .wide { width: 100%; min-height: 50px; margin-top: 16px; }
 .shelf.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; margin: 14px 0 0; padding: 0; overflow: visible; }
 .grid li { width: auto; }

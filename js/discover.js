@@ -63,7 +63,7 @@ function createFinder({root, browse, find, open, today, changed}) {
   return {node, ask, paint, on: () => !!found};
 }
 
-const tile = (i, sub, open) => el('li', {}, el('button', {type: 'button', onclick: () => open(i)}, poster(i), el('b', {}, i.title), el('small', {}, sub)));
+export const tile = (i, sub, open) => el('li', {}, el('button', {type: 'button', onclick: () => open(i)}, poster(i), el('b', {}, i.title), el('small', {}, sub)));
 
 export function createDiscover({root, fetchRows, browse, find, open, today, now}) {
   let data = null, at = 0, day = '', busy = false, turn = 0;
