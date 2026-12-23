@@ -1,0 +1,33 @@
+# Checks once a day for new titles to watch and tells the phones that asked. Quiet when nothing is new.
+name: Daily notifications
+on:
+  schedule:
+    # Early, because GitHub often starts late; the check waits for 9:00. The later ones only do something if the first never ran.
+    - cron: '41 8 * * *'
+      timezone: America/Chicago
+    - cron: '23 9 * * *'
+      timezone: America/Chicago
+    - cron: '37 10 * * *'
+      timezone: America/Chicago
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Only send a test notification
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: daily-notifications
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: alerts
+      - run: node alerts/main.mjs
+        env:
+          INVITE_LINK: ${{ secrets.INVITE_LINK }}
+          EVENT: ${{ github.event_name }}
+          TEST: ${{ inputs.test }}

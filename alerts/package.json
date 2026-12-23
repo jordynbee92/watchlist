@@ -1,0 +1,7 @@
+{
+  "name": "watchlist-alerts",
+  "private": true,
+  "type": "module",
+  "description": "Sends the daily notifications",
+  "dependencies": {"web-push": "4.0.0"}
+}
