@@ -28,9 +28,11 @@ button.quiet { background: none; color: var(--accent); }
 .again:disabled { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .again:disabled { animation: none; } }
-.top nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, auto); padding: 3px; border-radius: 14px; background: var(--raise); }
+.top nav { grid-column: 1 / -1; display: grid; grid-auto-flow: column; padding: 3px; border-radius: 14px; background: var(--raise); }
 .top nav button { padding-inline: 6px; background: none; color: var(--soft); min-height: 44px; }
 @media (max-width: 360px) { .top nav button { padding-inline: 2px; font-size: 15px; } }
+.top nav.five button { padding-inline: 3px; font-size: 15px; }
+@media (max-width: 360px) { .top nav.five button { padding-inline: 1px; font-size: 13px; } }
 .top nav [aria-pressed=true] { background: var(--line); color: var(--text); font-weight: 650; }
 main section { margin-top: 20px; }
 main h2 { display: flex; justify-content: space-between; font-size: 20px; margin-bottom: 4px; }
@@ -143,3 +145,8 @@ div:has(> .actions) + .actions { margin-top: 10px; }
 .themes button::before { content: ''; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--gold); }
 .themes [aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 1px; font-weight: 650; }
 .sheet h4 { margin: 4px 0 0; color: var(--soft); font-size: 15px; font-weight: 500; }
+.whole { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: none; }
+.videos a { display: flex; align-items: center; gap: 13px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.videos img, .noimage { flex: none; width: 136px; height: 77px; object-fit: cover; border-radius: 8px; background: var(--raise); }
+.videos a > :last-child { min-width: 0; display: grid; gap: 3px; }
+.videos b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 16px; line-height: 1.25; }
