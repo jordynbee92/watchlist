@@ -218,3 +218,5 @@ div:has(> .actions) + .actions { margin-top: 10px; }
 .titled .ours p { margin: 4px 0 0; }
 .ours span { color: var(--soft); }
 .ours .danger { color: var(--bad); }
+.titled .done { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--good); font-weight: 650; }
+.titled .actions > * { padding-inline: 8px; }

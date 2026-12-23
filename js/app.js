@@ -236,8 +236,9 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
   // again is set when the title came from Pick for us: {genre} it was picked from, or {} for no preference.
   function details(i, again) {
     const box = el('div', {className: 'fill'}), shut = f => () => { d.close(); f(); };
-    const paint = i => box.replaceChildren(about(i, actions(
-      el('button', {type: 'button', className: 'main', onclick: shut(() => setWatched(i, !i.watched))}, i.watched ? 'Put back on the list' : [icon('check'), 'Watched']),
+    // An empty circle and no yellow until it is watched, so the button does not read as already done.
+    const paint = i => box.replaceChildren(about(i, i.watched ? el('p', {className: 'done'}, icon('check'), 'Watched') : '', actions(
+      el('button', {type: 'button', onclick: shut(() => setWatched(i, !i.watched))}, i.watched ? 'Put back on the list' : [icon('ring'), 'Mark watched']),
       me() && (own(i) || (!i.onlyFor && i.addedBy && same(i.addedBy, me()))) ? el('button', {type: 'button', onclick: shut(() => setOnly(i, !i.onlyFor))}, i.onlyFor ? 'Show to both of us' : [icon('person'), 'Just for me']) : '')),
       el('section', {className: 'ours'}, el('h3', {}, 'On our list'), i.onlyFor || i.addedBy ? el('p', {}, i.onlyFor ? 'Who for' : 'Added by', el('span', {}, i.onlyFor ? 'Just for you' : i.addedBy)) : '',
         el('button', {type: 'button', className: 'danger', onclick: shut(() => remove(i))}, 'Remove from our list')));
