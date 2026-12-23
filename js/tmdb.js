@@ -24,7 +24,7 @@ function shared(d, kind) {
   const names = (...lists) => [...new Set(lists.flatMap(l => p[l] || []).map(x => x.provider_name))];
   return {
     id: `${kind}-${d.id}`, kind, tmdbId: d.id, title: d.title || d.name, year: (d.release_date || d.first_air_date || '').slice(0, 4),
-    poster: d.poster_path || null, overview: d.overview || '', trailerKey: pickTrailer(d.videos?.results),
+    poster: d.poster_path || null, backdrop: d.backdrop_path || null, cast: (d.credits?.cast || []).slice(0, 10).map(c => ({name: c.name, as: c.character || ''})), overview: d.overview || '', trailerKey: pickTrailer(d.videos?.results),
     genres: (d.genres || []).slice(0, 2).map(g => g.name), services: names('flatrate', 'free', 'ads'), freeOn: names('free', 'ads'), rentable: !!p.rent?.length, buyable: !!p.buy?.length, watchLink: p.link || null  // buyable is only for the label: it can be a pre-order
   };
 }
@@ -33,12 +33,13 @@ export function parseMovie(d) {
   const us = d.release_dates?.results?.find(r => r.iso_3166_1 === US)?.release_dates || [];
   const of = (...types) => earliest(us.filter(r => types.includes(r.type)).map(r => r.release_date));
   const homeDate = of(4, 5, 6);
-  return {...shared(d, 'movie'), theaterDate: of(3) || of(2) || (homeDate ? null : day(d.release_date)), homeDate};
+  const rated = us.filter(x => x.certification).sort((a, b) => (b.type === 3) - (a.type === 3))[0]?.certification || '';  // the wide release's rating, as an uncut home version can differ
+  return {...shared(d, 'movie'), rated, minutes: d.runtime || null, theaterDate: of(3) || of(2) || (homeDate ? null : day(d.release_date)), homeDate};
 }
 
 export function parseTv(d) {
   const n = d.next_episode_to_air, l = d.last_episode_to_air;
-  return {...shared(d, 'tv'), airDate: day(d.first_air_date), nextEpisode: n?.air_date ? {date: n.air_date, season: n.season_number, episode: n.episode_number} : null,
+  return {...shared(d, 'tv'), rated: d.content_ratings?.results?.find(x => x.iso_3166_1 === US)?.rating || '', seasons: d.number_of_seasons || null, airDate: day(d.first_air_date), nextEpisode: n?.air_date ? {date: n.air_date, season: n.season_number, episode: n.episode_number} : null,
     lastEpisode: l?.air_date ? {date: l.air_date, season: l.season_number, episode: l.episode_number} : null};
 }
 
@@ -160,7 +161,7 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
       return {movies, shows};
     },
     async details(kind, id) {
-      const extra = kind === 'movie' ? 'videos,release_dates,watch/providers' : 'videos,watch/providers';
+      const extra = kind === 'movie' ? 'videos,release_dates,watch/providers,credits' : 'videos,content_ratings,watch/providers,credits';
       const d = await get(`/${kind}/${id}`, {append_to_response: extra});
       return kind === 'movie' ? parseMovie(d) : parseTv(d);
     }

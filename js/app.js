@@ -100,14 +100,13 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
   async function preview(r, finish) {
     const have = ctx.find(r.id), only = justMe(), leave = () => { d.close(); if (finish) { finish(); kind = r.kind; if (!only.on() && !(have && own(have))) onlyMine = false; draw(); } };  // the filter must not hide what they just added
     const add = seen => () => { const undo = ctx.addFound(r, seen, only.on()); leave(); toast(seen ? `${r.title} is in Watched` : landed(r, only.on()), undo); };
-    const body = el('div', {}, el('p', {className: 'note', role: 'status'}, 'Getting details…')), look = el('div');
-    const d = page(root, r.title, body, ...have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.'), look]
-      : have ? [el('p', {className: 'note'}, 'You marked this watched.'), look, actions(el('button', {type: 'button', className: 'main', onclick: () => { leave(); setWatched(have, false); }}, 'Put back on the list'))]
-      : [only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it')), look]);
+    const buttons = have && !have.watched ? [el('p', {className: 'note'}, 'Already on your list.')]
+      : have ? [el('p', {className: 'note'}, 'You marked this watched.'), actions(el('button', {type: 'button', className: 'main', onclick: () => { leave(); setWatched(have, false); }}, 'Put back on the list'))]
+      : [only.node, actions(el('button', {type: 'button', className: 'main', onclick: add(false)}, 'Add to our list'), el('button', {type: 'button', onclick: add(true)}, 'Seen it'))];
+    const box = el('div', {className: 'fill'}, el('div', {className: 'hero'}), el('p', {className: 'note', role: 'status'}, 'Getting details…'), ...buttons), d = titlePage(r.title, box);
     let i = r;
     try { i = {...r, ...await tmdb.details(r.kind, r.tmdbId)}; } catch {}  // the buttons still work without details
-    body.replaceChildren(...about(i)); look.replaceChildren(actions(trailer(i), where(i)));
-    if (!have) look.firstChild.classList.add('plain');  // Add to our list is the one yellow button
+    box.replaceChildren(about(i, ...buttons));
   }
 
   let line = Promise.resolve();
@@ -120,7 +119,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
   async function refresh() {
     if (refreshed || !tmdb || !loaded) return;
     refreshed = true;
-    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn || i.buyable == null))) await load(i);
+    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn || i.buyable == null || !i.cast))) await load(i);
     refreshed = false;
   }
   function say(text) { notice.textContent = text; notice.hidden = !text; }
@@ -133,9 +132,8 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
 
   // Buttons in pairs, with the yellow one on the right, under a right thumb.
   const actions = (main, ...rest) => { const [left = '', ...more] = rest.filter(Boolean); return el('div', {className: 'actions'}, left, main, ...more); };
-  const where = i => i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'Where to watch') : '';
+  const where = i => i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'All ways to watch') : '';
   const trailer = i => el('a', {className: 'trailer', href: trailerUrl(i), target: '_blank', rel: 'noopener', 'aria-label': `${i.trailerKey ? 'Trailer' : 'Search for a trailer'}: ${i.title}`}, i.trailerKey ? 'Trailer' : 'Find trailer');
-  const tags = i => i.genres?.length ? el('span', {className: 'tags'}, i.genres.map(g => el('span', {}, g))) : '';
   const cost = i => costsExtra(i, today()) ? el('i', {className: 'cost', role: 'img', 'aria-label': 'Costs extra'}, '$') : '';
   // The trailer button in the list is a picture: play, or a magnifier when it opens a YouTube search.
   const play = i => { const a = trailer(i), pic = icon(i.trailerKey ? 'play' : 'find'); if (i.trailerKey) pic.classList.add('solid'); a.replaceChildren(pic); return a; };
@@ -206,25 +204,47 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
       el('p', {className: 'credit'}, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming info by JustWatch.'));
   }
 
-  // A title's page: what it is, then a line for each fact.
-  function about(i) {
-    const now = status(i, today()), next = i.nextEpisode, fact = (name, ...value) => el('div', {}, el('dt', {}, name), el('dd', {}, ...value));
-    return [el('div', {className: 'detail'}, el('p', {className: 'note'}, [i.year, i.kind === 'tv' ? 'TV show' : 'Movie'].filter(Boolean).join(' · ')),
-      el('div', {className: 'gist'}, poster(i, 'w342'), el('div', {}, tags(i), i.overview ? el('p', {}, i.overview) : '')),
-      el('dl', {className: 'facts'}, now.ready ? fact('Watch on', i.services?.length ? servicesFor(i).join(', ') : now.label.split(' · ')[0]) : fact('Release', now.label),
-        costsExtra(i, today()) ? fact('Price', cost(i), 'Costs extra to watch') : '',
-        now.ready && next?.date > today() ? fact('Next', `Season ${next.season}, episode ${next.episode} on ${formatDate(next.date, today())}`) : '',
-        i.onlyFor ? fact('Who for', 'Just for you') : i.addedBy ? fact('Added by', i.addedBy) : ''))];
+  // A title's page: a wide picture that plays the trailer, what it is, its buttons, then where to watch and who is in it.
+  const length = m => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`;
+  const shape = i => i.kind === 'tv' ? i.seasons ? `${i.seasons} season${i.seasons === 1 ? '' : 's'}` : 'TV show' : i.minutes ? length(i.minutes) : 'Movie';
+  const face = i => i.backdrop ? el('img', {src: 'https://image.tmdb.org/t/p/w780' + i.backdrop, alt: ''}) : i.poster ? el('img', {src: 'https://image.tmdb.org/t/p/w780' + i.poster, alt: ''}) : '';
+  function hero(i) {
+    const a = trailer(i), pic = icon(i.trailerKey ? 'play' : 'find');
+    if (i.trailerKey) pic.classList.add('solid');
+    a.classList.add('hero'); a.replaceChildren(face(i), el('span', {}, pic), el('b', {}, i.trailerKey ? 'Play trailer' : 'Find trailer'));
+    return a;
+  }
+  function about(i, ...buttons) {
+    const now = status(i, today()), next = i.nextEpisode, services = now.ready ? servicesFor(i) : [], part = (name, ...rest) => el('section', {}, el('h3', {}, name), ...rest);
+    return el('div', {className: 'detail'}, hero(i), el('p', {className: 'note'}, [i.year, i.rated, shape(i), i.genres?.join(', ')].filter(Boolean).join(' · ')), i.overview ? el('p', {}, i.overview) : '', ...buttons,
+      part(now.ready ? 'Where to watch' : 'Release', services.length ? '' : el('p', {}, now.label), costsExtra(i, today()) ? el('p', {}, cost(i), ' Costs extra to watch') : '',
+        services.length || i.watchLink ? el('div', {className: 'ways'}, services.map(s => el('span', {}, s)), where(i)) : ''),
+      now.ready && next?.date > today() ? part('Next episode', el('p', {}, `Season ${next.season}, episode ${next.episode} on ${formatDate(next.date, today())}`)) : '',
+      i.cast?.length ? part('Cast', el('ul', {className: 'cast'}, i.cast.map(c => el('li', {}, el('b', {}, c.name), c.as ? el('small', {}, c.as) : '')))) : '');
+  }
+  // A title's page covers the app, so it carries its own copy of the menu.
+  function titlePage(title, ...body) {
+    const d = page(root, title, ...body, el('footer', {}, el('nav', {'aria-label': 'Main menu'}, [...tabs].filter(([k]) => k !== 'youtube' || playlist()).map(([k, t]) => {
+      const b = t.cloneNode(true);
+      b.addEventListener('click', () => { root.querySelectorAll('dialog').forEach(x => x.close()); if (k !== place()) t.click(); });
+      return b;
+    }))));
+    d.classList.add('titled');
+    return d;
   }
 
   // again is set when the title came from Pick for us: {genre} it was picked from, or {} for no preference.
   function details(i, again) {
-    const d = page(root, i.title, ...about(i),
-      actions(trailer(i), where(i),
-        el('button', {type: 'button', onclick: () => { d.close(); setWatched(i, !i.watched); }}, i.watched ? 'Put back on the list' : 'Watched'),
-        again ? el('button', {type: 'button', onclick: () => { d.close(); pick(again.genre, i.id); }}, 'Pick another') : '',
-        me() && (own(i) || (!i.onlyFor && i.addedBy && same(i.addedBy, me()))) ? el('button', {type: 'button', onclick: () => { d.close(); setOnly(i, !i.onlyFor); }}, i.onlyFor ? 'Show to both of us' : 'Just for me') : '',
-        el('button', {type: 'button', className: 'danger', onclick: () => { d.close(); remove(i); }}, 'Remove')));
+    const box = el('div', {className: 'fill'}), shut = f => () => { d.close(); f(); };
+    const paint = i => box.replaceChildren(about(i, actions(
+      el('button', {type: 'button', className: 'main', onclick: shut(() => setWatched(i, !i.watched))}, i.watched ? 'Put back on the list' : [icon('check'), 'Watched']),
+      me() && (own(i) || (!i.onlyFor && i.addedBy && same(i.addedBy, me()))) ? el('button', {type: 'button', onclick: shut(() => setOnly(i, !i.onlyFor))}, i.onlyFor ? 'Show to both of us' : [icon('person'), 'Just for me']) : '')),
+      el('section', {className: 'ours'}, el('h3', {}, 'On our list'), i.onlyFor || i.addedBy ? el('p', {}, i.onlyFor ? 'Who for' : 'Added by', el('span', {}, i.onlyFor ? 'Just for you' : i.addedBy)) : '',
+        el('button', {type: 'button', className: 'danger', onclick: shut(() => remove(i))}, 'Remove from our list')));
+    paint(i);
+    const d = titlePage(i.title, again ? el('button', {type: 'button', className: 'another', onclick: shut(() => pick(again.genre, i.id))}, 'Pick another') : '', box);
+    // Titles last looked up before the cast and wide pictures were kept, such as watched ones, get them now.
+    if (tmdb && i.tmdbId && !i.cast) tmdb.details(i.kind, i.tmdbId).then(x => { if (!x.cast) return; store.patch(i.id, {...x, refreshedAt: now()}); paint({...i, ...x}); }, () => {});
   }
 
   // Pick for us is for watching together, so it leaves out titles marked just for one person.
@@ -262,10 +282,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     d.addEventListener('close', () => store.saveSettings({setup: false}));
   }
 
-  // Shown only where the database allows it, which is the first list.
-  async function friends(box) {
-    let made;
-    try { made = await store.invites(); } catch { return; }
+  function friendsForm(made) {
     const name = el('input', {type: 'text', maxLength: 40, autocomplete: 'off', placeholder: 'Who is it for?', 'aria-label': 'Who is it for?'}), note = el('p', {className: 'note', role: 'status'}), list = el('ul', {className: 'friends'}), go = el('button', {className: 'main'}, 'Create their list');
     const send = i => async e => {
       const b = e.currentTarget, url = linkFor(i.code), text = 'Here is your own watchlist! Open this in Safari, tap Share, then Add to Home Screen:';
@@ -274,7 +291,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     };
     const paint = () => list.replaceChildren(...made.map(i => el('li', {}, el('span', {}, i.who), el('button', {type: 'button', onclick: send(i)}, 'Send link'))));
     paint();
-    box.replaceChildren(el('h3', {}, 'Invite friends'), el('p', {}, 'Start a separate, empty list for friends. Their app will not show your list, and yours will not show theirs. It uses your movie info key.'), list,
+    return el('section', {}, el('p', {}, 'Start a separate, empty list for friends. Their app will not show your list, and yours will not show theirs. It uses your movie info key.'), list,
       el('form', {onsubmit: async e => {
         e.preventDefault();
         const who = name.value.trim(), code = newCode();
@@ -284,14 +301,13 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
         catch { note.textContent = 'Could not create it. Check your connection and try again.'; }
         go.disabled = false;
       }}, name, go, note));
-    box.hidden = false;
   }
 
   // The playlist is this phone's own. The key is shared by both, like the TMDB one, so the other person only needs a link.
   function youtubeForm(done) {
     const link = el('input', {type: 'text', inputMode: 'url', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: playlist() && 'https://www.youtube.com/playlist?list=' + playlist(), placeholder: 'Paste your playlist link', 'aria-label': 'YouTube playlist link'});
     const secret = el('input', {type: 'password', autocomplete: 'off', placeholder: youtubeKey ? 'Key saved. Paste a new one to replace it' : 'Paste your YouTube key', 'aria-label': 'YouTube key'}), note = el('p', {className: 'note', role: 'alert', hidden: true});
-    return el('section', {}, el('h3', {}, 'YouTube playlist'), el('p', {}, 'Adds a YouTube tab on this phone with the videos in a playlist you made. Set the playlist to Unlisted. To take the tab away, clear the link and save.'),
+    return el('section', {}, el('p', {}, 'Adds a YouTube tab on this phone with the videos in a playlist you made. Set the playlist to Unlisted. To take the tab away, clear the link and save.'),
       el('form', {onsubmit: e => {
         e.preventDefault();
         const text = link.value.trim(), want = text ? readPlaylist(text) : {id: ''}, v = secret.value.trim(), had = playlist();
@@ -321,7 +337,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     const box = el('section'), note = el('p', {className: 'note', role: 'status'});
     const paint = () => {
       const on = alerts.isOn();
-      box.replaceChildren(el('h3', {}, 'Notifications'), el('p', {}, 'Around 9 in the morning, on days when a title on your list reaches one of your subscriptions or a show starts a new season. Only for this phone.'),
+      box.replaceChildren(el('p', {}, 'Around 9 in the morning, on days when a title on your list reaches one of your subscriptions or a show starts a new season. Only for this phone.'),
         alerts.able ? el('button', {type: 'button', 'aria-pressed': String(on), onclick: flip}, on ? 'Turn off' : 'Turn on') : el('p', {}, 'To use this on an iPhone, open Watchlist from its Home Screen icon.'), note);
       note.textContent = stopped() ? STOPPED : on ? 'On for this phone.' : '';
     };
@@ -335,25 +351,42 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     return box;
   }
 
-  function settings() {
-    const others = el('section', {hidden: true});
-    const naming = nameForm(() => { d.close(); toast('Name saved'); });
+  function themePicker() {
+    return el('section', {}, el('p', {}, 'Changes the look on this phone only.'), THEMES.map(([group, list]) => [el('h4', {}, group), el('div', {className: 'themes'}, list.map(([id, label]) =>
+      el('button', {type: 'button', 'data-theme': id, 'aria-pressed': String(known(prefs.get('theme')) === id), onclick: e => {
+        prefs.set('theme', id); applyTheme(id);
+        for (const b of e.currentTarget.closest('section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      }}, label)))]).flat());
+  }
+  const invitation = () => el('section', {}, el('p', {}, 'Anyone with this link can see and change your list, so send it only to someone who should share this list.'),
+    el('button', {type: 'button', className: 'main', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link'));
+  function movieKeyForm(done) {
     const field = el('input', {type: 'password', autocomplete: 'off', placeholder: key ? 'Saved. Paste a new one to replace it' : 'Paste your TMDB key', 'aria-label': 'TMDB key'});
-    const d = sheet(root, 'Settings',
-      invite ? el('section', {}, el('h3', {}, 'Invite'), el('p', {}, 'Anyone with this link can see and change your list, so send it only to someone who should share this list.'),
-        el('button', {type: 'button', onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(invite); b.textContent = 'Copied'; } catch { b.after(el('p', {className: 'link'}, invite)); } }}, 'Copy invite link')) : '',
-      el('section', {}, el('h3', {}, 'Your name'), el('p', {}, 'Shown on titles added from this phone.'), naming),
-      el('section', {}, el('h3', {}, 'Theme'), el('p', {}, 'Changes the look on this phone only.'), THEMES.map(([group, list]) => [el('h4', {}, group), el('div', {className: 'themes'}, list.map(([id, label]) =>
-        el('button', {type: 'button', 'data-theme': id, 'aria-pressed': String(known(prefs.get('theme')) === id), onclick: e => {
-          prefs.set('theme', id); applyTheme(id);
-          for (const b of e.currentTarget.closest('section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-        }}, label)))]).flat()),
-      el('section', {}, el('h3', {}, 'Your subscriptions'), el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'),
-        chips()),
-      el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
-        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))),
-      saved.alertKey && alerts ? alertsForm() : '', youtubeForm(() => d.close()), others);
-    if (linkFor) friends(others);
+    return el('section', {}, el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
+      el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); done(); } }}, field, el('button', {className: 'main'}, 'Save key')));
+  }
+
+  // A short menu that shows what each setting is now. Tapping one opens its own page, and Back returns here.
+  function settings() {
+    const menu = el('div', {className: 'menu'}); let made;
+    const row = (art, name, now, body) => el('li', {}, el('button', {type: 'button', 'aria-label': `${name}, ${now}`, onclick: () => {
+      const p = page(root, name, body(() => p.close()));
+      p.addEventListener('close', paint);
+    }}, icon(art), el('span', {}, el('b', {}, name), el('small', {}, now)), icon('next')));
+    const group = (name, ...rows) => el('section', {}, el('h3', {}, name), el('ul', {}, rows));
+    const theme = () => THEMES.flatMap(g => g[1]).find(t => t[0] === known(prefs.get('theme')))[1];
+    const paint = () => menu.replaceChildren(
+      group('This phone', row('person', 'Your name', me() || 'Not set', done => el('section', {}, el('p', {}, 'Shown on titles added from this phone.'), nameForm(done))),
+        row('theme', 'Theme', theme(), themePicker),
+        saved.alertKey && alerts ? row('bell', 'Notifications', stopped() ? 'The daily check has stopped' : alerts.isOn() ? 'On' : 'Off', alertsForm) : '',
+        row('youtube', 'YouTube playlist', playlist() ? 'Showing in the YouTube tab' : 'Not set up', () => youtubeForm(() => root.querySelectorAll('dialog').forEach(x => x.close())))),
+      group('Our list', row('card', 'Subscriptions', subscriptions().join(', ') || 'None picked', () => el('section', {}, el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'), chips())),
+        invite ? row('link', 'Invite link', 'Share this list with someone', invitation) : '',
+        row('key', 'Movie info key', key ? 'Saved' : 'Needed for posters and dates', movieKeyForm)),
+      made ? group('Friends', row('people', 'Invite friends', made.length ? made.map(i => i.who).join(', ') : 'Start a separate list for them', () => friendsForm(made))) : '');
+    paint();
+    page(root, 'Settings', menu);
+    if (linkFor) store.invites().then(x => { made = x; paint(); }, () => {});  // only the first list may start others, so elsewhere this is refused
   }
 
   function useKey(k) {
