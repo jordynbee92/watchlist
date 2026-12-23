@@ -7,12 +7,14 @@ import {spin} from './spin.js';
 import {THEMES, applyTheme, known} from './theme.js';
 import {createDiscover, seedsFor} from './discover.js';
 import {createPopular} from './popular.js';
+import {createVideos, readPlaylist} from './youtube.js';
 
 const DAY = 864e5;
 
-export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
-  let all = [], items = [], kind = 'movie', tmdb = null, key = '', loaded = false, historyOpen = false, onlyMine = false, refreshed = false;
-  const tabs = [['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover'], ['popular', 'Popular']].map(([k, name]) => el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name));
+export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
+  let all = [], items = [], kind = 'movie', tmdb = null, key = '', youtube = null, youtubeKey = '', loaded = false, historyOpen = false, onlyMine = false, refreshed = false;
+  const tabs = new Map([['movie', 'Movies'], ['tv', 'TV Shows'], ['discover', 'Discover'], ['popular', 'Popular'], ['youtube', 'YouTube']].map(([k, name]) => [k, el('button', {type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; draw(); }}, name)]));
+  const nav = el('nav', {}, [...tabs.values()]);
   const list = el('main'), toastBox = el('div', {className: 'toast', role: 'status', hidden: true}), notice = el('p', {className: 'notice', role: 'status', hidden: true}), news = el('section', {className: 'news', 'aria-label': 'Out now', hidden: true});
   const pickButton = el('button', {type: 'button', className: 'pick', onclick: mood}, 'Pick for us');
   const again = refreshApp && el('button', {type: 'button', className: 'again', 'aria-label': 'Refresh', onclick: async () => {
@@ -20,7 +22,7 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (!await refreshApp()) { again.disabled = false; toast('No connection right now'); }
   }}, '↻');
   root.replaceChildren(
-    el('header', {className: 'top'}, el('h1', {}, 'Our Watchlist'), again || el('span'), el('button', {type: 'button', className: 'quiet', onclick: settings}, 'Settings'), el('nav', {}, tabs)),
+    el('header', {className: 'top'}, el('h1', {}, 'Our Watchlist'), again || el('span'), el('button', {type: 'button', className: 'quiet', onclick: settings}, 'Settings'), nav),
     notice, news, list, toastBox, el('footer', {}, pickButton, el('button', {type: 'button', className: 'main', onclick: () => openAdd(ctx)}, 'Add')));
 
   let toastTimer;
@@ -74,6 +76,12 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   const popular = createPopular({services: subscriptions, prefs, today, now, find: ctx.find, open: preview, fetchFor: async name => {
     if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'});
     return tmdb.popularOn(name, today());
+  }});
+  // The YouTube tab is there only on a phone with a playlist saved in Settings.
+  const playlist = () => prefs.get('youtube') || '';
+  const videos = createVideos({playlist, now, fetchFor: async id => {
+    if (!youtube) throw Object.assign(new Error('no key'), {code: 'nokey'});
+    return youtube.videos(id);
   }});
   // A title from Discover, Popular or a search: what it is and where to watch it, before it goes on the list.
   // A search passes finish, which closes it once they decide, and the page behind moves to where the title landed.
@@ -155,11 +163,13 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
   }
 
   function draw() {
+    if (kind === 'youtube' && !playlist()) kind = 'movie';
     drawNews();
     const mineOnly = onlyMine && !!me(), a = arrange(mineOnly ? items.filter(own) : items, kind, today());
-    tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(['movie', 'tv', 'discover', 'popular'][n] === kind)));
+    for (const [k, t] of tabs) t.setAttribute('aria-pressed', String(k === kind));
+    tabs.get('youtube').hidden = !playlist(); nav.classList.toggle('five', !!playlist());
     pickButton.disabled = !shared().length;
-    const page = {discover, popular}[kind];
+    const page = {discover, popular, youtube: videos}[kind];
     pickButton.hidden = !!page;
     if (!loaded) return list.replaceChildren(el('p', {className: 'empty'}, 'Opening your list…'));
     if (page) { if (page.node.parentNode !== list) list.replaceChildren(page.node); page.draw(); return; }
@@ -245,6 +255,22 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     box.hidden = false;
   }
 
+  // The playlist is this phone's own. The key is shared by both, like the TMDB one, so the other person only needs a link.
+  function youtubeForm(done) {
+    const link = el('input', {type: 'text', inputMode: 'url', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: playlist() && 'https://www.youtube.com/playlist?list=' + playlist(), placeholder: 'Paste your playlist link', 'aria-label': 'YouTube playlist link'});
+    const secret = el('input', {type: 'password', autocomplete: 'off', placeholder: youtubeKey ? 'Key saved. Paste a new one to replace it' : 'Paste your YouTube key', 'aria-label': 'YouTube key'}), note = el('p', {className: 'note', role: 'alert', hidden: true});
+    return el('section', {}, el('h3', {}, 'YouTube playlist'), el('p', {}, 'Adds a YouTube tab on this phone with the videos in a playlist you made. Set the playlist to Unlisted. To take the tab away, clear the link and save.'),
+      el('form', {onsubmit: e => {
+        e.preventDefault();
+        const text = link.value.trim(), want = text ? readPlaylist(text) : {id: ''}, v = secret.value.trim(), had = playlist();
+        if (want.id == null) { note.textContent = want.closed ? 'YouTube does not let other apps read Watch Later, Liked videos or History. Use a playlist you made.' : 'That does not look like a playlist link. In YouTube, open the playlist, tap Share, then Copy link.'; note.hidden = false; return; }
+        if (v) { store.saveSettings({youtubeKey: v}); useYoutubeKey(v); }
+        prefs.set('youtube', want.id);
+        if (want.id && want.id !== had) kind = 'youtube';
+        done(); draw(); toast(want.id ? 'YouTube playlist saved' : had ? 'YouTube tab removed' : 'Saved');
+      }}, link, secret, note, el('button', {className: 'main'}, 'Save YouTube')));
+  }
+
   function settings() {
     const others = el('section', {hidden: true});
     const naming = nameForm(() => { d.close(); toast('Name saved'); });
@@ -261,7 +287,8 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
       el('section', {}, el('h3', {}, 'Your subscriptions'), el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'),
         chips()),
       el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
-        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))), others);
+        el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))),
+      youtubeForm(() => d.close()), others);
     if (linkFor) friends(others);
   }
 
@@ -269,9 +296,14 @@ export function startApp(root, {store, prefs, makeTmdb, today, now = Date.now, i
     if (k === key && tmdb) return;
     key = k || ''; tmdb = key ? makeTmdb(key) : null; say(''); refresh();
   }
+  function useYoutubeKey(k) {
+    if ((k || '') === youtubeKey) return;
+    youtubeKey = k || ''; youtube = youtubeKey ? makeYoutube(youtubeKey) : null; videos.reset();
+    if (kind === 'youtube') draw();
+  }
   draw();
   askName();
-  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); fresh = !!s.setup; welcome(); });
+  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); useYoutubeKey(s.youtubeKey); fresh = !!s.setup; welcome(); });
   store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
   return {say};
