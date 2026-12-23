@@ -11,12 +11,19 @@ export function el(tag, props = {}, ...kids) {
   return n;
 }
 
-// Line drawings for the menu, colored by the text around them.
+// Line drawings for the menu and buttons, colored by the text around them.
 const ICONS = {
   list: 'M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11',
   discover: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM15.5 8.5l-2 5-5 2 2-5 5-2Z',
   popular: 'M4 17l5.5-5.5 4 4L20 9M15 8.5h5.5V14',
   youtube: 'M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM10 9l5 3-5 3V9Z',
+  detailed: 'M4 5h4v5H4zM12 6h8M12 9h5M4 14h4v5H4zM12 15h8M12 18h5',
+  posters: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  compact: 'M4 7h16M4 12h16M4 17h16',
+  play: 'M8 5.5v13l11-6.5z',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l4.5 4.5',
+  plus: 'M12 5v14M5 12h14',
+  back: 'M14.5 5l-7 7 7 7',
   settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z'
 };
 export function icon(name) {
@@ -41,6 +48,14 @@ export function fitKeyboard(d, view = window.visualViewport, page = document.doc
   };
   view.addEventListener('resize', fit); view.addEventListener('scroll', fit); fit();
   return () => { view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit); page.classList.remove('typing'); };
+}
+
+// A title's own page fills the screen, with Back at the top left in place of Done.
+export function page(root, title, ...body) {
+  const d = sheet(root, title, ...body);
+  d.classList.add('full');
+  d.querySelector('.close').replaceChildren(icon('back'), 'Back');
+  return d;
 }
 
 export function sheet(root, title, ...body) {

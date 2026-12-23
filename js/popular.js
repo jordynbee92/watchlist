@@ -1,57 +1,50 @@
-// The Popular tab: a section for each service they pay for, with its most popular movies and shows in rows to swipe.
-import {el} from './dom.js';
-import {tile} from './discover.js';
+// The Popular tab: pick a service they pay for, then movies or shows, to see its ten most popular in order.
+import {el, poster} from './dom.js';
 
-const FRESH = 6 * 36e5;
+const FRESH = 6 * 36e5, KINDS = [['movies', 'Movies'], ['shows', 'TV shows']];
 
-export function createPopular({services, fetchFor, find, open, today, now, prefs}) {
-  const node = el('div'), sections = new Map();
+export function createPopular({services, fetchFor, find, open, today, now}) {
+  const got = new Map();  // what each service had, and when it was asked
+  let name = null, kind = 'movies', sign = '', busy = new Set(), failed = '';
+  const pills = el('div', {className: 'services', role: 'group', 'aria-label': 'Service'}), hint = el('p', {className: 'hint'}, 'Pick the services you pay for in Settings to see what’s popular on them.');
+  const kinds = KINDS.map(([k, label]) => el('button', {type: 'button', onclick: () => { kind = k; paint(); }}, label)), half = el('div', {className: 'kinds', role: 'group', 'aria-label': 'Movies or TV shows'}, kinds);
+  const note = el('p', {className: 'empty', role: 'status', hidden: true}), retry = el('button', {type: 'button', hidden: true, onclick: () => load()}, 'Try again'), list = el('ol', {className: 'ranked'});
+  const node = el('div', {className: 'popular'}, pills, hint, half, note, retry, list);
   let shown = null;
 
-  function section(name) {
-    let data = null, at = 0, day = '', busy = false;
-    const note = el('p', {className: 'empty', role: 'status', hidden: true}), retry = el('button', {type: 'button', hidden: true, onclick: () => load()}, 'Try again');
-    const rows = [['movies', 'Movies'], ['shows', 'TV shows']].map(([key, title]) => { const strip = el('ul', {className: 'shelf'}); return {key, strip, sign: '', node: el('div', {hidden: true}, el('h3', {}, title), strip)}; });
-    const box = el('details', {className: 'service', open: (prefs.get('popularOpen') || []).includes(name), ontoggle: () => {
-      const others = (prefs.get('popularOpen') || []).filter(n => n !== name);
-      prefs.set('popularOpen', box.open ? [...others, name] : others);
-      draw();
-    }}, el('summary', {}, name), note, retry, rows.map(r => r.node));
-    const say = text => { note.textContent = text; note.hidden = !text; };
+  const row = (i, n) => { const have = find(i.id), where = have ? have.watched ? 'Watched' : 'On your list' : '';
+    return el('li', {}, el('button', {type: 'button', onclick: () => open(i)}, el('span', {className: 'face'}, poster(i), el('i', {}, String(n + 1))),
+      el('span', {}, el('b', {}, i.title), el('small', {}, [i.year, ...(i.genres || [])].filter(Boolean).join(' · ')), where ? el('small', {className: 'mine'}, where) : ''))); };
 
-    function paint() {
-      for (const r of rows) {
-        const list = data?.[r.key] || [], label = i => { const have = find(i.id); return have ? have.watched ? 'Watched' : 'On your list' : i.year; }, sign = list.map(i => i.id + label(i)).join();
-        r.node.hidden = !list.length;
-        if (sign === r.sign) continue;
-        const place = r.strip.scrollLeft;
-        r.sign = sign; r.strip.replaceChildren(...list.map(i => tile(i, label(i), open))); r.strip.scrollLeft = place;
-      }
-    }
-    async function load() {
-      busy = true; retry.hidden = true;
-      if (!data) say('Looking…');
-      try { data = await fetchFor(name); at = now(); day = today(); say(data.movies.length || data.shows.length ? '' : `Nothing to show for ${name} right now.`); }
-      catch (e) { if (!data) { say(e.code === 'nokey' ? 'Add your TMDB key in Settings to see these.' : e.code === 'key' ? 'TMDB refused the key. Check it in Settings.' : 'Could not load these. Check your connection.'); retry.hidden = false; } }
-      busy = false; paint();
-    }
-    function draw() {  // only looks things up once it is opened
-      if (!box.open) return;
-      paint();
-      if (!busy && retry.hidden && !(data && day === today() && now() - at < FRESH)) load();
-    }
-    return {box, draw};
+  function paint() {
+    const data = got.get(name), rows = data?.[kind] || [], what = kind === 'movies' ? 'movies' : 'shows';
+    [...pills.children].forEach(b => b.setAttribute('aria-pressed', String(b.textContent === name)));
+    kinds.forEach((b, n) => b.setAttribute('aria-pressed', String(KINDS[n][0] === kind)));
+    note.textContent = data ? rows.length ? '' : `No ${what} to show for ${name} right now.` : failed || (busy.has(name) ? 'Looking…' : ''); note.hidden = !note.textContent;
+    retry.hidden = !failed || !!data;
+    const s = name + kind + rows.map(i => { const h = find(i.id); return i.id + (h ? h.watched ? 'w' : 'y' : ''); }).join();
+    if (s === sign) return;  // leave the list alone so it keeps its place
+    sign = s; list.replaceChildren(...rows.map(row));
   }
-
+  async function load() {
+    const mine = name;
+    busy.add(mine); failed = ''; paint();
+    try { got.set(mine, {...await fetchFor(mine), at: now(), day: today()}); }
+    catch (e) { if (mine === name) failed = e.code === 'nokey' ? 'Add your TMDB key in Settings to see these.' : e.code === 'key' ? 'TMDB refused the key. Check it in Settings.' : 'Could not load these. Check your connection.'; }
+    busy.delete(mine); paint();
+  }
+  function choose(n) { name = n; failed = ''; draw(); }
   function draw() {
-    const names = services(), sign = names.join();
-    if (sign !== shown) {
-      shown = sign;
-      for (const n of names) if (!sections.has(n)) sections.set(n, section(n));
-      node.replaceChildren(el('section', {}, el('h2', {}, 'Popular on your services'), names.length ? '' : el('p', {className: 'hint'}, 'Pick the services you pay for in Settings to see what’s popular on them.')), ...names.map(n => sections.get(n).box));
-      if (names.length) sections.get(names[0]).box.open = true;  // the top one starts open whatever was saved, so there are posters right away
+    const names = services(), all = names.join();
+    if (all !== shown) {
+      shown = all;
+      if (!names.includes(name)) { name = names[0] || null; failed = ''; }  // the top one is chosen to begin with, so there are posters right away
+      pills.replaceChildren(...names.map(n => el('button', {type: 'button', className: 'pill', onclick: () => choose(n)}, n)));
+      hint.hidden = !!names.length; pills.hidden = half.hidden = !names.length;
     }
-    for (const n of names) sections.get(n).draw();
+    paint();
+    const data = got.get(name);
+    if (name && !busy.has(name) && !failed && !(data && data.day === today() && now() - data.at < FRESH)) load();
   }
   return {node, draw};
 }
