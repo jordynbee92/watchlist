@@ -11,6 +11,21 @@ export function el(tag, props = {}, ...kids) {
   return n;
 }
 
+// Line drawings for the menu, colored by the text around them.
+const ICONS = {
+  list: 'M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11',
+  discover: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM15.5 8.5l-2 5-5 2 2-5 5-2Z',
+  popular: 'M4 17l5.5-5.5 4 4L20 9M15 8.5h5.5V14',
+  youtube: 'M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM10 9l5 3-5 3V9Z',
+  settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z'
+};
+export function icon(name) {
+  const make = (tag, props) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); return n; };
+  const svg = make('svg', {viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true'});
+  svg.append(make('path', {d: ICONS[name]}));
+  return svg;
+}
+
 export const poster = (item, size = 'w185') => item.poster
   ? el('img', {className: 'poster', src: `https://image.tmdb.org/t/p/${size}${item.poster}`, alt: '', loading: 'lazy'})
   : el('div', {className: 'poster blank', 'aria-hidden': 'true'}, item.title.slice(0, 1));
