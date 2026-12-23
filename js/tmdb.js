@@ -154,7 +154,7 @@ export function createTmdb(key, fetcher = (...a) => fetch(...a)) {
         const ids = await idsFor(kind, service);
         if (!ids.length) return [];
         const d = await get('/discover/' + kind, {watch_region: US, with_watch_providers: ids.join('|'), with_watch_monetization_types: 'flatrate|free|ads', [field + '.lte']: today, with_original_language: 'en', sort_by: 'popularity.desc', include_adult: 'false', ...extra});
-        return d.results.filter(r => r.poster_path).slice(0, 10).map(r => dated(r, kind));
+        return d.results.filter(r => r.poster_path).slice(0, 10).map(r => ({...dated(r, kind), genres: (r.genre_ids || []).slice(0, 2).map(id => LISTS[kind].find(g => g.id === id)?.name).filter(Boolean)}));
       };
       const [movies, shows] = await Promise.all([top('movie', 'primary_release_date'), top('tv', 'first_air_date', {without_genres: NOT_STORIES.join()})]);
       return {movies, shows};
