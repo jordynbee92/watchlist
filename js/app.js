@@ -1,6 +1,6 @@
 // The watchlist screens.
 import {el, icon, poster, sheet} from './dom.js';
-import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, setSubscriptions} from './status.js';
+import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, setSubscriptions, daysUntil} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
@@ -11,7 +11,7 @@ import {createVideos, readPlaylist} from './youtube.js';
 
 const DAY = 864e5;
 
-export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
+export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, today, now = Date.now, invite, linkFor, newCode, refreshApp, random = Math.random, spinMs = 3000}) {
   let all = [], items = [], kind = 'movie', tmdb = null, key = '', youtube = null, youtubeKey = '', loaded = false, historyOpen = false, onlyMine = false, refreshed = false;
   // The bar at the bottom goes between places. Movies or TV Shows is a choice within the list, so it sits at the top of it.
   const LIST = ['movie', 'tv'], place = () => LIST.includes(kind) ? 'list' : kind;
@@ -148,7 +148,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now 
 
   function nameForm(done) {
     const field = el('input', {type: 'text', maxLength: 30, autocomplete: 'given-name', value: prefs.get('name') || '', placeholder: 'Your first name', 'aria-label': 'Your first name'});
-    return el('form', {onsubmit: e => { e.preventDefault(); const was = me(); prefs.set('name', field.value.trim()); done(); renamed(was); }}, field, el('button', {className: 'main'}, 'Save name'));
+    return el('form', {onsubmit: e => { e.preventDefault(); const was = me(); prefs.set('name', field.value.trim()); done(); renamed(was); keepAddress(); }}, field, el('button', {className: 'main'}, 'Save name'));
   }
   // Just for me titles go by name, so a new name would lose sight of them. Ask, in case this phone simply had the wrong name.
   function renamed(was) {
@@ -257,7 +257,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now 
         const who = name.value.trim(), code = newCode();
         if (!who) { note.textContent = 'Type a name first, so you know whose list it is.'; return; }
         go.disabled = true; note.textContent = 'Creating…';
-        try { await store.startList(code, {...(key ? {tmdbKey: key} : {}), subscriptions: [], setup: true}, who); made.push({code, who}); name.value = ''; note.textContent = `Ready. Send ${who} the link.`; paint(); }
+        try { await store.startList(code, {...(key ? {tmdbKey: key} : {}), ...(saved.alertKey ? {alertKey: saved.alertKey} : {}), subscriptions: [], setup: true}, who); made.push({code, who}); name.value = ''; note.textContent = `Ready. Send ${who} the link.`; paint(); }
         catch { note.textContent = 'Could not create it. Check your connection and try again.'; }
         go.disabled = false;
       }}, name, go, note));
@@ -280,6 +280,38 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now 
       }}, link, secret, note, el('button', {className: 'main'}, 'Save YouTube')));
   }
 
+  // Daily notifications. saved.alertKey appears once the daily check has run, so there is nothing to turn on before that.
+  let saved = {};
+  const savePhone = address => store.saveSettings({phones: {[alerts.id()]: address && {...address, name: me()}}});
+  // The phone's address can change, and the daily check drops ones that stopped working, so put it right whenever the app is open.
+  async function keepAddress() {
+    if (!saved.alertKey || !alerts?.isOn()) return;
+    try {
+      const a = await alerts.address(saved.alertKey), had = saved.phones?.[alerts.id()];
+      if (had?.endpoint !== a.endpoint || had?.keys?.auth !== a.keys.auth || had?.name !== me()) savePhone(a);
+    } catch {}  // it is tried again next time
+  }
+  // No news normally means nothing came out, so say when it really means the check has stopped.
+  const stopped = () => alerts?.isOn() && saved.alerts?.checked && daysUntil(saved.alerts.checked, today()) < -3;
+  const STOPPED = 'The daily check for new titles has stopped, so no notifications are coming. It needs turning back on in GitHub.';
+  function alertsForm() {
+    const box = el('section'), note = el('p', {className: 'note', role: 'status'});
+    const paint = () => {
+      const on = alerts.isOn();
+      box.replaceChildren(el('h3', {}, 'Notifications'), el('p', {}, 'Around 9 in the morning, on days when a title on your list reaches one of your subscriptions or a show starts a new season. Only for this phone.'),
+        alerts.able ? el('button', {type: 'button', 'aria-pressed': String(on), onclick: flip}, on ? 'Turn off' : 'Turn on') : el('p', {}, 'To use this on an iPhone, open Watchlist from its Home Screen icon.'), note);
+      note.textContent = stopped() ? STOPPED : on ? 'On for this phone.' : '';
+    };
+    const flip = async e => {
+      const b = e.currentTarget; b.disabled = true;
+      if (alerts.isOn()) { await alerts.turnOff(); savePhone(null); return paint(); }
+      try { savePhone(await alerts.turnOn(saved.alertKey)); paint(); }
+      catch (x) { paint(); note.textContent = x.code === 'denied' ? 'Your phone is blocking them. Allow Watchlist in the iPhone’s Settings, under Notifications, then try again.' : 'Could not turn them on. Check your connection and try again.'; }
+    };
+    paint();
+    return box;
+  }
+
   function settings() {
     const others = el('section', {hidden: true});
     const naming = nameForm(() => { d.close(); toast('Name saved'); });
@@ -297,7 +329,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now 
         chips()),
       el('section', {}, el('h3', {}, 'Movie info key'), el('p', {}, 'A free TMDB key fills in posters, dates and trailers. Save it once and it works on both phones.'),
         el('form', {onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) { store.saveSettings({tmdbKey: v}); useKey(v); d.close(); toast('Key saved'); } }}, field, el('button', {className: 'main'}, 'Save key'))),
-      youtubeForm(() => d.close()), others);
+      saved.alertKey && alerts ? alertsForm() : '', youtubeForm(() => d.close()), others);
     if (linkFor) friends(others);
   }
 
@@ -312,8 +344,9 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, today, now 
   }
   draw();
   askName();
-  store.watchSettings(s => { setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); useYoutubeKey(s.youtubeKey); fresh = !!s.setup; welcome(); });
+  store.watchSettings(s => { saved = s; keepAddress(); setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); useYoutubeKey(s.youtubeKey); fresh = !!s.setup; welcome(); });
   store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
+  setTimeout(() => { if (navigator.onLine && stopped()) say(STOPPED); }, 15000);  // by then the saved copy has caught up
   return {say};
 }

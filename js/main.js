@@ -5,6 +5,7 @@ import {startApp} from './app.js';
 import {memoryStore} from './store.js';
 import {createTmdb} from './tmdb.js';
 import {createYoutube} from './youtube.js';
+import {createAlerts} from './alerts.js';
 import {createUpdater} from './update.js';
 import {applyTheme} from './theme.js';
 import {localToday} from './status.js';
@@ -30,7 +31,7 @@ async function open(code) {
     if (e.code === 'permission-denied') { if (!denied) { denied = true; before && before !== code ? localStorage.setItem(SAVED, before) : localStorage.removeItem(SAVED); history.replaceState(null, '', location.pathname); join('That link does not match a list. Check it and try again.'); } }
     else app?.say('Having trouble syncing. Your list will catch up when the connection is back.');
   });
-  app = startApp(root, {store, prefs, makeTmdb: createTmdb, makeYoutube: createYoutube, today, refreshApp, invite: inviteLink(location.href, code), linkFor: c => inviteLink(location.href, c), newCode: makeCode});
+  app = startApp(root, {store, prefs, alerts: createAlerts({prefs}), makeTmdb: createTmdb, makeYoutube: createYoutube, today, refreshApp, invite: inviteLink(location.href, code), linkFor: c => inviteLink(location.href, c), newCode: makeCode});
 }
 
 function join(message = '') {

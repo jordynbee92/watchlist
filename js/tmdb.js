@@ -37,8 +37,9 @@ export function parseMovie(d) {
 }
 
 export function parseTv(d) {
-  const n = d.next_episode_to_air;
-  return {...shared(d, 'tv'), airDate: day(d.first_air_date), nextEpisode: n?.air_date ? {date: n.air_date, season: n.season_number, episode: n.episode_number} : null};
+  const n = d.next_episode_to_air, l = d.last_episode_to_air;
+  return {...shared(d, 'tv'), airDate: day(d.first_air_date), nextEpisode: n?.air_date ? {date: n.air_date, season: n.season_number, episode: n.episode_number} : null,
+    lastEpisode: l?.air_date ? {date: l.air_date, season: l.season_number, episode: l.episode_number} : null};
 }
 
 const brief = (r, kind) => ({
