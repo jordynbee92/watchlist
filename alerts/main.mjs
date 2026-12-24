@@ -4,7 +4,7 @@ import {firebase} from '../js/config.js';
 import {readCode} from '../js/code.js';
 import {createTmdb} from '../js/tmdb.js';
 import {createLists} from './lists.js';
-import {run, dayThere, minutesToWait} from './run.js';
+import {run, dayThere, minutesToWait, tooEarly} from './run.js';
 
 const SITE = 'https://jordynbee92.github.io/watchlist/';
 const scheduled = process.env.EVENT === 'schedule';
@@ -17,6 +17,10 @@ async function send(phone, message, keys) {
   } catch (e) { return e.statusCode === 404 || e.statusCode === 410 ? 'gone' : 'failed'; }
 }
 
+if (scheduled && tooEarly(new Date())) {
+  console.log('Too early');
+  process.exit();
+}
 try {
   const first = readCode(process.env.INVITE_LINK || '');
   if (!first) throw new Error('The INVITE_LINK secret is missing or is not an invite link');

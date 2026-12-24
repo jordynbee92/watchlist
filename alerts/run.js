@@ -5,8 +5,9 @@ import {setSubscriptions, subscriptions} from '../js/status.js';
 export const ZONE = 'America/Chicago', HOUR = 9;
 const parts = d => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(d).map(p => [p.type, p.value]));
 export const dayThere = d => { const p = parts(d); return `${p.year}-${p.month}-${p.day}`; };
-// GitHub often starts late, so it is asked to start early and the wait is made up here.
+// GitHub can start hours late, so it is asked many times from early morning. Whichever run lands just before 9 waits for it, and earlier ones give up.
 export const minutesToWait = d => { const p = parts(d); return Math.max(0, HOUR * 60 - (Number(p.hour) * 60 + Number(p.minute))); };
+export const tooEarly = d => minutesToWait(d) > 35;
 
 const memory = s => { try { return JSON.parse(s.alerts?.memory) || {}; } catch { return {}; } };
 const phonesOf = s => Object.entries(s.phones || {}).filter(([, p]) => p?.endpoint);

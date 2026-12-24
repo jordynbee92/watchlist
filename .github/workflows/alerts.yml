@@ -2,12 +2,9 @@
 name: Daily notifications
 on:
   schedule:
-    # Early, because GitHub often starts late; the check waits for 9:00. The later ones only do something if the first never ran.
-    - cron: '41 8 * * *'
-      timezone: America/Chicago
-    - cron: '23 9 * * *'
-      timezone: America/Chicago
-    - cron: '37 10 * * *'
+    # Every half hour from 2:11 to 9:41, because GitHub was starting these about five hours late. Runs before 8:25 stop at once,
+    # one shortly before 9:00 waits for it, and only the first of the day does the check.
+    - cron: '11,41 2-9 * * *'
       timezone: America/Chicago
   workflow_dispatch:
     inputs:

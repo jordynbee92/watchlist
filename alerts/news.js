@@ -1,15 +1,17 @@
 // Decides what is worth a notification. Nothing here talks to the internet, so the tests can run it in a browser.
-import {status, servicesFor, tidyServices, daysUntil} from '../js/status.js';
+import {status, servicesFor, tidyServices, daysUntil, formatDate} from '../js/status.js';
 
 const BACK_AFTER = 14;  // a title missing for less than this many days was a gap in the data, not a return
-const RECENT = 30;      // a season that began being listed long after it aired is a late correction, not news
+const RECENT = 30;      // a season or a theater date first listed long after the day is a late correction, not news
 
 // item is the title as saved in the list, fresh is what TMDB says today, was is what this returned last time.
 // services are the ones they pay for, and had the ones they paid for last time: ticking a new one in Settings is not news about every title on it.
 export function check(item, fresh, was, {services, had = services, today}) {
-  const here = status(fresh, today).ready ? tidyServices(fresh.services).filter(s => services.includes(s)) : [];
+  const s = status(fresh, today), here = s.ready ? tidyServices(fresh.services).filter(s => services.includes(s)) : [];
   const last = fresh.lastEpisode, season = Math.max(was?.season || 0, last?.season || 0);
-  const now = {on: here.length ? today : was?.on || null, season};
+  const opens = fresh.kind === 'movie' && fresh.theaterDate, opened = !!opens && opens <= today;
+  const hadOpened = was?.opened ?? (opened && opens < today);  // memories from before theaters were checked do not say
+  const now = {on: here.length ? today : was?.on || null, season, ...(fresh.kind === 'movie' ? {opened: opened || hadOpened} : {})};
   if (!was) return {now, news: null};  // the first look only learns how things stand
   if (last && season > (was.season || 0) && daysUntil(last.date, today) >= -RECENT) {
     const where = servicesFor(fresh)[0];
@@ -17,6 +19,7 @@ export function check(item, fresh, was, {services, had = services, today}) {
   }
   const arrived = here.filter(s => had.includes(s)), away = !was.on || daysUntil(was.on, today) < -BACK_AFTER;
   if (arrived.length && away && !item.watched) return {now, news: {title: `${item.title} is now on ${arrived[0]}`, body: 'Ready to watch'}};
+  if (s.inTheaters && !hadOpened && !item.watched && daysUntil(opens, today) >= -RECENT) return {now, news: {title: `${item.title} is in theaters`, body: opens === today ? 'Opens today' : `Opened ${formatDate(opens, today)}`}};
   return {now, news: null};
 }
 
