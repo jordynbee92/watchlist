@@ -338,7 +338,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     const box = el('section'), note = el('p', {className: 'note', role: 'status'});
     const paint = () => {
       const on = alerts.isOn();
-      box.replaceChildren(el('p', {}, 'Around 9 in the morning, on days when a title on your list reaches one of your subscriptions, a movie opens in theaters or a show starts a new season. Only for this phone.'),
+      box.replaceChildren(el('p', {}, 'Around 9 in the morning, on days when a title on your list comes out at home or in theaters, or reaches one of your subscriptions, or a show starts a new season. Only for this phone.'),
         alerts.able ? el('button', {type: 'button', 'aria-pressed': String(on), onclick: flip}, on ? 'Turn off' : 'Turn on') : el('p', {}, 'To use this on an iPhone, open Watchlist from its Home Screen icon.'), note);
       note.textContent = stopped() ? STOPPED : on ? 'On for this phone.' : '';
     };
