@@ -1,0 +1,18 @@
+# Started by the app when someone adds a title. Tells the other phones; whose is worked out from the list, because this run is public.
+name: Title added
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: title-added
+jobs:
+  tell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: alerts
+      - run: node alerts/main.mjs
+        env:
+          INVITE_LINK: ${{ secrets.INVITE_LINK }}
+          ADDED: 'true'

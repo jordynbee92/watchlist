@@ -1,5 +1,5 @@
 // The daily check: look at every title, then tell each phone what is new. The log is public, so it only ever gets counts.
-import {check, messageFor, worthChecking} from './news.js';
+import {check, addedMessage, messageFor, worthChecking} from './news.js';
 import {setSubscriptions, subscriptions} from '../js/status.js';
 
 export const ZONE = 'America/Chicago', HOUR = 9;
@@ -13,7 +13,7 @@ const memory = s => { try { return JSON.parse(s.alerts?.memory) || {}; } catch {
 const phonesOf = s => Object.entries(s.phones || {}).filter(([, p]) => p?.endpoint);
 
 // newKeys makes a key pair, and send(phone, message, keys) delivers one: 'gone' means that phone turned notifications off.
-export async function run({first, lists, makeTmdb, newKeys, send, log, today, force = false, test = false}) {
+export async function run({first, lists, makeTmdb, newKeys, send, log, today, force = false, test = false, added = false}) {
   const home = await lists.settings(first);
   let keys = {publicKey: home.alertKey, privateKey: home.alerts?.privateKey};
   if (!keys.publicKey || !keys.privateKey) {
@@ -27,6 +27,8 @@ export async function run({first, lists, makeTmdb, newKeys, send, log, today, fo
     for (const [, p] of phonesOf(home)) if (await send(p, {title: 'Notifications are working', body: 'You will hear from Watchlist when something new is out.'}, keys) === 'sent') sent++;
     return log(`Test: sent to ${sent} of ${phonesOf(home).length} phones`);
   }
+  await tellAdded();  // the daily check does this too, for anything added while a phone had no connection
+  if (added) return;
   let failed = 0;
   const codes = [first, ...await lists.friends(first)];
   for (const [n, code] of codes.entries()) {
@@ -37,6 +39,24 @@ export async function run({first, lists, makeTmdb, newKeys, send, log, today, fo
     }
   }
   if (failed) throw new Error(`${failed} of ${codes.length} lists could not be checked`);
+
+  async function tellAdded() {
+    const titles = [], gone = [];
+    for (const i of (await lists.titles(first)).filter(i => i.tell)) {
+      // Marked as told first, so that two runs at once cannot both send it.
+      try { await lists.save(`${first}/titles/${i.id}`, {}, ['tell']); } catch (e) { if (e.missing) continue; throw e; }  // removed again meanwhile
+      if (!i.onlyFor && !i.watched) titles.push(i);
+    }
+    let sent = 0, unsent = 0;
+    for (const [id, p] of phonesOf(home)) {
+      const message = addedMessage(id, p, titles, today);
+      if (!message) continue;
+      const how = await send(p, {...message, tag: 'added-' + titles[0].id}, keys);
+      if (how === 'sent') sent++; else if (how === 'gone') { gone.push('phones.' + id); delete home.phones[id]; } else unsent++;
+    }
+    if (gone.length) await lists.save(first, {}, gone);
+    log(`Added: ${titles.length} titles, ${sent} phones told${unsent ? `, ${unsent} could not be reached` : ''}`);
+  }
 
   async function one(code, s, name) {
     if (s.alertKey !== keys.publicKey) await lists.save(code, {alertKey: keys.publicKey});  // this is what makes the button appear in the app

@@ -1,5 +1,5 @@
 // Keeps the app on the phone so the list opens offline. Raise VERSION to ship an update.
-const VERSION = 'watchlist-38';
+const VERSION = 'watchlist-39';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/main.js', 'js/app.js', 'js/dom.js', 'js/add.js', 'js/status.js', 'js/tmdb.js',
   'js/code.js', 'js/store.js', 'js/update.js', 'js/spin.js', 'js/theme.js', 'js/discover.js', 'js/popular.js', 'js/youtube.js', 'js/alerts.js', 'js/cloud.js', 'js/config.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(m.title || 'Something new to watch', {body: m.body || '', icon: 'icons/icon-192.png', tag: 'daily'}));
+  e.waitUntil(self.registration.showNotification(m.title || 'Something new to watch', {body: m.body || '', icon: 'icons/icon-192.png', tag: m.tag || 'daily'}));
 });
 
 self.addEventListener('notificationclick', e => {

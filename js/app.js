@@ -67,13 +67,16 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
       if (hidden) {  // the other person kept it to themselves, and now both want it
         store.patch(r.id, {onlyFor: null, watched: !!seen, watchedAt: seen ? now() : null});
         undo = () => store.patch(r.id, {onlyFor: hidden.onlyFor, watched: !!hidden.watched, watchedAt: hidden.watchedAt || null});
-      } else if (!have) store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
-      else if (seen) store.patch(r.id, ticked(true));
+      } else if (!have) {
+        store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen), ...(only || seen ? {} : toTell())});
+        if (!only && !seen) tellOthers();
+      } else if (seen) store.patch(r.id, ticked(true));
       load(r);
       return undo;
     },
     addByHand(title, k) {
-      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now()});
+      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now(), ...toTell()});
+      tellOthers();
       kind = k; onlyMine = false; draw(); toast(landed({title}));
     }
   };
@@ -331,6 +334,27 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
       if (had?.endpoint !== a.endpoint || had?.keys?.auth !== a.keys.auth || had?.name !== me()) savePhone(a);
     } catch {}  // it is tried again next time
   }
+  // Telling the others about a new title needs the GitHub key in the shared settings. tell says which phone added it, and the run clears it.
+  const toTell = () => saved.githubKey && alerts ? {tell: alerts.id()} : {};
+  function tellOthers() {
+    if (!saved.githubKey || !alerts) return;
+    alerts.tell(saved.githubKey).then(ok => { if (!ok) say('GitHub refused the key for telling each other about new titles. Save a new one in Settings.'); }, () => {});  // offline: the morning check tells them
+  }
+  function addedForm(done) {
+    const field = el('input', {type: 'password', autocomplete: 'off', placeholder: saved.githubKey ? 'Saved. Paste a new one to replace it' : 'Paste your GitHub key', 'aria-label': 'GitHub key'}), note = el('p', {className: 'note', role: 'alert'}), go = el('button', {className: 'main'}, 'Save key');
+    return el('section', {}, el('p', {}, 'When one of you adds a title, the other gets a notification about a minute later. Each phone needs Notifications turned on. Save the key once and it works on both phones.'),
+      el('form', {onsubmit: async e => {
+        e.preventDefault();
+        const v = field.value.trim();
+        if (!v) return;
+        go.disabled = true; note.textContent = 'Checking…';
+        try {
+          if (await alerts.tell(v)) { store.saveSettings({githubKey: v}); saved = {...saved, githubKey: v}; return done(); }
+          note.textContent = 'GitHub did not accept that key. Check that it covers the watchlist repository, with Actions set to Read and write.';
+        } catch { note.textContent = 'Could not check it. Check your connection and try again.'; }
+        go.disabled = false;
+      }}, field, note, go));
+  }
   // No news normally means nothing came out, so say when it really means the check has stopped.
   const stopped = () => alerts?.isOn() && saved.alerts?.checked && daysUntil(saved.alerts.checked, today()) < -3;
   const STOPPED = 'The daily check for new titles has stopped, so no notifications are coming. It needs turning back on in GitHub.';
@@ -338,7 +362,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     const box = el('section'), note = el('p', {className: 'note', role: 'status'});
     const paint = () => {
       const on = alerts.isOn();
-      box.replaceChildren(el('p', {}, 'Around 9 in the morning, on days when a title on your list comes out at home or in theaters, or reaches one of your subscriptions, or a show starts a new season. Only for this phone.'),
+      box.replaceChildren(el('p', {}, 'Around 9 in the morning, when a title on your list comes out at home or in theaters, or reaches one of your subscriptions, or a show starts a new season.' + (saved.githubKey ? ' Also when someone else adds a title.' : '') + ' Only for this phone.'),
         alerts.able ? el('button', {type: 'button', 'aria-pressed': String(on), onclick: flip}, on ? 'Turn off' : 'Turn on') : el('p', {}, 'To use this on an iPhone, open Watchlist from its Home Screen icon.'), note);
       note.textContent = stopped() ? STOPPED : on ? 'On for this phone.' : '';
     };
@@ -383,7 +407,8 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
         row('youtube', 'YouTube playlist', playlist() ? 'Showing in the YouTube tab' : 'Not set up', () => youtubeForm(() => root.querySelectorAll('dialog').forEach(x => x.close())))),
       group('Our list', row('card', 'Subscriptions', subscriptions().join(', ') || 'None picked', () => el('section', {}, el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'), chips())),
         invite ? row('link', 'Invite link', 'Share this list with someone', invitation) : '',
-        row('key', 'Movie info key', key ? 'Saved' : 'Needed for posters and dates', movieKeyForm)),
+        row('key', 'Movie info key', key ? 'Saved' : 'Needed for posters and dates', movieKeyForm),
+        saved.alerts?.privateKey && alerts ? row('bell', 'New title alerts', saved.githubKey ? 'On' : 'Not set up', addedForm) : ''),
       made ? group('Friends', row('people', 'Invite friends', made.length ? made.map(i => i.who).join(', ') : 'Start a separate list for them', () => friendsForm(made))) : '');
     paint();
     page(root, 'Settings', menu);
