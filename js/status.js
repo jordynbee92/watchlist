@@ -33,6 +33,9 @@ export const tidyServices = (names = []) => [...new Set(names.map(n => n
   .replace(/^(.+?) (?:Amazon|Apple TV|Roku Premium) Channel$/i, '$1').replace(/ (?:Standard |Free )?with Ads$/i, '')
   .replace(/^Peacock Premium( Plus)?$/i, 'Peacock').replace(/^(Paramount|AMC|MGM|Disney|Discovery) ?(?:Plus\b.*|\+)$/i, '$1+').replace(/^BritBox$/i, 'BritBox').replace(/^Amazon Prime Video$/i, 'Prime Video')))];
 
+// The stores to rent or buy from. Amazon and Apple keep their own names here, so they do not read as the subscriptions.
+export const tidyStores = (names = []) => [...new Set(names.map(n => n.replace(/^Amazon Video$/i, 'Amazon').replace(/^Google Play Movies$/i, 'Google Play').replace(/^Fandango At Home$/i, 'Fandango at Home')))];
+
 // Every service for a title: the ones they pay for first, then free ones, then the rest.
 export function servicesFor(item) {
   const free = new Set(tidyServices(item.freeOn)), rank = s => mine.includes(s) ? 0 : free.has(s) ? 1 : 2;
