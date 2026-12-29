@@ -62,21 +62,21 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     search: async q => { if (!tmdb) throw Object.assign(new Error('no key'), {code: 'nokey'}); return tmdb.search(q); },
     // Returns a way to undo it.
     addFound(r, seen, only) {
+      saw(r.id);
       const have = ctx.find(r.id), hidden = !have && all.find(i => i.id === r.id);
       let undo = () => store.remove(r.id);
       if (hidden) {  // the other person kept it to themselves, and now both want it
         store.patch(r.id, {onlyFor: null, watched: !!seen, watchedAt: seen ? now() : null});
         undo = () => store.patch(r.id, {onlyFor: hidden.onlyFor, watched: !!hidden.watched, watchedAt: hidden.watchedAt || null});
-      } else if (!have) {
-        store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen), ...(only || seen ? {} : toTell())});
-        if (!only && !seen) tellOthers();
-      } else if (seen) store.patch(r.id, ticked(true));
+      } else if (!have) store.add({...r, ...mine(), ...(only ? {onlyFor: me()} : {}), addedAt: now(), ...ticked(seen)});
+      else if (seen) store.patch(r.id, ticked(true));
       load(r);
       return undo;
     },
     addByHand(title, k) {
-      store.add({id: 'manual-' + crypto.randomUUID(), kind: k, title, ...mine(), addedAt: now(), ...toTell()});
-      tellOthers();
+      const id = 'manual-' + crypto.randomUUID();
+      saw(id);
+      store.add({id, kind: k, title, ...mine(), addedAt: now()});
       kind = k; onlyMine = false; draw(); toast(landed({title}));
     }
   };
@@ -131,7 +131,27 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     store.patch(i.id, {watched, watchedAt: watched ? now() : null});
     toast(watched ? `${i.title} marked watched` : `${i.title} is back on the list`, () => store.patch(i.id, {watched: !watched, watchedAt: watched ? null : now()}));
   }
-  function remove(i) { store.remove(i.id); toast(`${i.title} removed`, () => store.add(i)); }
+  function remove(i) { store.remove(i.id); toast(`${i.title} removed`, () => { saw(i.id); store.add(i); }); }
+
+  // When the app is opened, say what the other person added since last time. Each phone remembers the titles it has seen, rather than a time,
+  // so one that was added offline and arrived late still counts. One that arrives while the app is already in use waits for the next opening.
+  const OPENING = 30000;
+  let openedAt = now();
+  function catchUp(whole) {
+    if (!loaded) return;
+    const before = prefs.get('seen'), seen = new Set(before || items.map(i => i.id));
+    if (whole) { const here = new Set(all.map(i => i.id)); for (const id of seen) if (!here.has(id)) seen.delete(id); }  // one that is removed and added again is new again
+    for (const i of items) if (i.watched || own(i) || (i.addedBy && same(i.addedBy, me()))) seen.add(i.id);
+    if (!before || before.join() !== [...seen].join()) prefs.set('seen', [...seen]);
+    const fresh = items.filter(i => !seen.has(i.id)).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    if (!fresh.length || document.hidden || now() - openedAt > OPENING || root.querySelector('dialog')) return;
+    const names = [...new Set(fresh.map(i => i.addedBy || 'Someone'))], n = fresh.length;
+    const d = sheet(root, names.length > 1 ? `${n} new on the list` : `${names[0]} added ${n === 1 ? 'a title' : n + ' titles'}`,
+      ...names.map(name => el('div', {className: 'added'}, names.length > 1 ? el('h3', {}, 'Added by ' + name) : '', el('ul', {}, fresh.filter(i => (i.addedBy || 'Someone') === name).map(card)))),
+      el('div', {}, el('button', {type: 'button', className: 'main', onclick: () => d.close()}, 'Got it')));
+    d.addEventListener('close', () => saw(...fresh.map(i => i.id)));
+  }
+  const saw = (...ids) => { if (prefs.get('seen')) prefs.set('seen', [...new Set([...prefs.get('seen'), ...ids])]); };
 
   // Buttons in pairs, with the yellow one on the right, under a right thumb.
   const actions = (main, ...rest) => { const [left = '', ...more] = rest.filter(Boolean); return el('div', {className: 'actions'}, left, main, ...more); };
@@ -334,27 +354,6 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
       if (had?.endpoint !== a.endpoint || had?.keys?.auth !== a.keys.auth || had?.name !== me()) savePhone(a);
     } catch {}  // it is tried again next time
   }
-  // Telling the others about a new title needs the GitHub key in the shared settings. tell says which phone added it, and the run clears it.
-  const toTell = () => saved.githubKey && alerts ? {tell: alerts.id()} : {};
-  function tellOthers() {
-    if (!saved.githubKey || !alerts) return;
-    alerts.tell(saved.githubKey).then(ok => { if (!ok) say('GitHub refused the key for telling each other about new titles. Save a new one in Settings.'); }, () => {});  // offline: the morning check tells them
-  }
-  function addedForm(done) {
-    const field = el('input', {type: 'password', autocomplete: 'off', placeholder: saved.githubKey ? 'Saved. Paste a new one to replace it' : 'Paste your GitHub key', 'aria-label': 'GitHub key'}), note = el('p', {className: 'note', role: 'alert'}), go = el('button', {className: 'main'}, 'Save key');
-    return el('section', {}, el('p', {}, 'When one of you adds a title, the other gets a notification about a minute later. Each phone needs Notifications turned on. Save the key once and it works on both phones.'),
-      el('form', {onsubmit: async e => {
-        e.preventDefault();
-        const v = field.value.trim();
-        if (!v) return;
-        go.disabled = true; note.textContent = 'Checking…';
-        try {
-          if (await alerts.tell(v)) { store.saveSettings({githubKey: v}); saved = {...saved, githubKey: v}; return done(); }
-          note.textContent = 'GitHub did not accept that key. Check that it covers the watchlist repository, with Actions set to Read and write.';
-        } catch { note.textContent = 'Could not check it. Check your connection and try again.'; }
-        go.disabled = false;
-      }}, field, note, go));
-  }
   // No news normally means nothing came out, so say when it really means the check has stopped.
   const stopped = () => alerts?.isOn() && saved.alerts?.checked && daysUntil(saved.alerts.checked, today()) < -3;
   const STOPPED = 'The daily check for new titles has stopped, so no notifications are coming. It needs turning back on in GitHub.';
@@ -362,7 +361,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     const box = el('section'), note = el('p', {className: 'note', role: 'status'});
     const paint = () => {
       const on = alerts.isOn();
-      box.replaceChildren(el('p', {}, 'Around 9 in the morning, when a title on your list comes out at home or in theaters, or reaches one of your subscriptions, or a show starts a new season.' + (saved.githubKey ? ' Also when someone else adds a title.' : '') + ' Only for this phone.'),
+      box.replaceChildren(el('p', {}, 'Around 9 in the morning, on days when a title on your list comes out at home or in theaters, or reaches one of your subscriptions, or a show starts a new season. Only for this phone.'),
         alerts.able ? el('button', {type: 'button', 'aria-pressed': String(on), onclick: flip}, on ? 'Turn off' : 'Turn on') : el('p', {}, 'To use this on an iPhone, open Watchlist from its Home Screen icon.'), note);
       note.textContent = stopped() ? STOPPED : on ? 'On for this phone.' : '';
     };
@@ -407,8 +406,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
         row('youtube', 'YouTube playlist', playlist() ? 'Showing in the YouTube tab' : 'Not set up', () => youtubeForm(() => root.querySelectorAll('dialog').forEach(x => x.close())))),
       group('Our list', row('card', 'Subscriptions', subscriptions().join(', ') || 'None picked', () => el('section', {}, el('p', {}, 'Tap the ones you pay for. Anything not on these or a free service gets a green dollar sign. Shared by both phones.'), chips())),
         invite ? row('link', 'Invite link', 'Share this list with someone', invitation) : '',
-        row('key', 'Movie info key', key ? 'Saved' : 'Needed for posters and dates', movieKeyForm),
-        saved.alerts?.privateKey && alerts ? row('bell', 'New title alerts', saved.githubKey ? 'On' : 'Not set up', addedForm) : ''),
+        row('key', 'Movie info key', key ? 'Saved' : 'Needed for posters and dates', movieKeyForm)),
       made ? group('Friends', row('people', 'Invite friends', made.length ? made.map(i => i.who).join(', ') : 'Start a separate list for them', () => friendsForm(made))) : '');
     paint();
     page(root, 'Settings', menu);
@@ -427,8 +425,8 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
   draw();
   askName();
   store.watchSettings(s => { saved = s; keepAddress(); setSubscriptions(s.subscriptions); draw(); useKey(s.tmdbKey); useYoutubeKey(s.youtubeKey); fresh = !!s.setup; welcome(); });
-  store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); refresh(); } });
+  store.subscribe((x, fromCache) => { all = x; sift(); loaded = loaded || !fromCache || x.length > 0; draw(); refresh(); catchUp(!fromCache); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { openedAt = now(); draw(); refresh(); catchUp(); } });
   setTimeout(() => { if (navigator.onLine && stopped()) say(STOPPED); }, 15000);  // by then the saved copy has caught up
   return {say};
 }
