@@ -37,22 +37,9 @@ export function check(item, fresh, was, {services, had = services, today}) {
 // Shows marked watched still count, for their next season. Watched movies have nothing left to say.
 export const worthChecking = i => !!i.tmdbId && (i.kind === 'tv' || !i.watched);
 
-const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
-
-// What to tell one phone about titles just added. tell holds the phone that added it, and addedBy the name: neither hears about its own.
-export function addedMessage(id, phone, titles, today) {
-  const theirs = titles.filter(i => i.tell !== id && !(i.addedBy && same(i.addedBy, phone.name)));
-  if (!theirs.length) return null;
-  const names = [...new Set(theirs.map(i => i.addedBy || 'Someone'))], who = names[0];
-  const about = i => [i.kind === 'tv' ? 'TV show' : 'Movie', i.refreshedAt && status(i, today).label].filter(Boolean).join(' · ');
-  if (theirs.length === 1) return {title: `${who} added ${theirs[0].title}`, body: about(theirs[0])};
-  const shown = theirs.slice(0, 5).map(i => i.title);
-  if (theirs.length > 5) shown.push(`and ${theirs.length - 5} more`);
-  return {title: `${names.length === 1 ? who + ' added ' : ''}${theirs.length} titles${names.length === 1 ? '' : ' were added'}`, body: shown.join('\n')};
-}
-
 // One notification a day at most, however much came out. found is [{item, news}]; null means stay quiet.
 export function messageFor(phone, found) {
+  const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
   const mine = found.filter(({item}) => !item.onlyFor || same(item.onlyFor, phone.name)).map(f => f.news);
   if (mine.length < 2) return mine[0] || null;
   const shown = mine.slice(0, 5).map(n => n.title);
