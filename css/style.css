@@ -210,6 +210,10 @@ div:has(> .actions) + .actions { margin-top: 10px; }
 .ways > * { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; }
 .ways a { padding: 0 8px; border-color: transparent; color: var(--accent); text-decoration: none; }
 .ways a:first-child { padding-left: 0; }
+.stores { margin: 0; }
+.stores div { display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.stores dt { flex: none; min-width: 44px; font-weight: 650; }
+.stores dd { flex: 1; margin: 0; color: var(--soft); }
 .cast { display: flex; gap: 10px; margin: 12px -18px 0; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
 .cast li { flex: none; width: 138px; padding: 12px; border-radius: 8px; background: var(--raise); }
 .cast b, .cast small { display: block; font-size: 15px; line-height: 1.3; }

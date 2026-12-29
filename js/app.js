@@ -1,6 +1,6 @@
 // The watchlist screens.
 import {el, icon, poster, sheet, page} from './dom.js';
-import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, setSubscriptions, daysUntil, formatDate} from './status.js';
+import {arrange, status, servicesFor, costsExtra, SUBSCRIPTIONS, subscriptions, setSubscriptions, daysUntil, formatDate, tidyStores} from './status.js';
 import {trailerUrl} from './tmdb.js';
 import {openAdd} from './add.js';
 import {spin} from './spin.js';
@@ -122,7 +122,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
   async function refresh() {
     if (refreshed || !tmdb || !loaded) return;
     refreshed = true;
-    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn || i.buyable == null || !i.cast))) await load(i);
+    for (const i of items.filter(i => i.tmdbId && (!i.watched || !i.refreshedAt) && (now() - (i.refreshedAt || 0) > DAY || !i.freeOn || i.buyable == null || !i.rentOn || !i.cast))) await load(i);
     refreshed = false;
   }
   function say(text) { notice.textContent = text; notice.hidden = !text; }
@@ -155,7 +155,7 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
 
   // Buttons in pairs, with the yellow one on the right, under a right thumb.
   const actions = (main, ...rest) => { const [left = '', ...more] = rest.filter(Boolean); return el('div', {className: 'actions'}, left, main, ...more); };
-  const where = i => i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, 'All ways to watch') : '';
+  const where = i => i.watchLink ? el('a', {href: i.watchLink, target: '_blank', rel: 'noopener'}, i.rentOn?.length || i.buyOn?.length ? 'See prices' : 'All ways to watch') : '';
   const trailer = i => el('a', {className: 'trailer', href: trailerUrl(i), target: '_blank', rel: 'noopener', 'aria-label': `${i.trailerKey ? 'Trailer' : 'Search for a trailer'}: ${i.title}`}, i.trailerKey ? 'Trailer' : 'Find trailer');
   const cost = i => costsExtra(i, today()) ? el('i', {className: 'cost', role: 'img', 'aria-label': 'Costs extra'}, '$') : '';
   // The trailer button in the list is a picture: play, or a magnifier when it opens a YouTube search.
@@ -237,11 +237,16 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
     a.classList.add('hero'); a.replaceChildren(face(i), el('span', {}, pic), el('b', {}, i.trailerKey ? 'Play trailer' : 'Find trailer'));
     return a;
   }
+  // The data has store names but no prices, so the link under them goes to a page that has both. Before a release, a store may only be taking pre-orders.
+  const storesFor = (i, ready) => [['Rent', tidyStores(i.rentOn)], [ready ? 'Buy' : 'Buy or pre-order', tidyStores(i.buyOn)]].filter(([, names]) => names.length);
+  const lookUp = i => el('a', {href: 'https://www.justwatch.com/us/search?q=' + encodeURIComponent(i.title), target: '_blank', rel: 'noopener'}, 'Check JustWatch');
   function about(i, ...buttons) {
-    const now = status(i, today()), next = i.nextEpisode, services = now.ready ? servicesFor(i) : [], part = (name, ...rest) => el('section', {}, el('h3', {}, name), ...rest);
+    const now = status(i, today()), next = i.nextEpisode, services = now.ready ? servicesFor(i) : [], stores = storesFor(i, now.ready), bare = now.ready && i.freeOn && !services.length && !stores.length, part = (name, ...rest) => el('section', {}, el('h3', {}, name), ...rest);
     return el('div', {className: 'detail'}, hero(i), el('p', {className: 'note'}, [i.year, i.rated, shape(i), i.genres?.join(', ')].filter(Boolean).join(' · ')), i.overview ? el('p', {}, i.overview) : '', ...buttons,
-      part(now.ready ? 'Where to watch' : 'Release', services.length ? '' : el('p', {}, now.label), costsExtra(i, today()) ? el('p', {}, cost(i), ' Costs extra to watch') : '',
-        services.length || i.watchLink ? el('div', {className: 'ways'}, services.map(s => el('span', {}, s)), where(i)) : ''),
+      part(now.ready ? 'Where to watch' : 'Release', services.length || (now.ready && stores.length) ? '' : el('p', {}, now.label), services.length && costsExtra(i, today()) ? el('p', {}, cost(i), ' Costs extra to watch') : '',
+        services.length || i.watchLink ? el('div', {className: 'ways'}, services.map(s => el('span', {}, s)), stores.length ? '' : where(i)) : '',
+        stores.length ? [el('dl', {className: 'stores'}, stores.map(([how, names]) => el('div', {}, el('dt', {}, how), el('dd', {}, names.join(', '))))), el('div', {className: 'ways'}, where(i))] : '',
+        bare ? [el('p', {className: 'note'}, 'No places to watch it are listed yet. New releases can take a little while to show up.'), el('div', {className: 'ways'}, lookUp(i))] : ''),
       now.ready && next?.date > today() ? part('Next episode', el('p', {}, `Season ${next.season}, episode ${next.episode} on ${formatDate(next.date, today())}`)) : '',
       i.cast?.length ? part('Cast', el('ul', {className: 'cast'}, i.cast.map(c => el('li', {}, el('b', {}, c.name), c.as ? el('small', {}, c.as) : '')))) : '');
   }
@@ -267,8 +272,8 @@ export function startApp(root, {store, prefs, makeTmdb, makeYoutube, alerts, tod
         el('button', {type: 'button', className: 'danger', onclick: shut(() => remove(i))}, 'Remove from our list')));
     paint(i);
     const d = titlePage(i.title, again ? el('button', {type: 'button', className: 'another', onclick: shut(() => pick(again.genre, i.id))}, 'Pick another') : '', box);
-    // Titles last looked up before the cast and wide pictures were kept, such as watched ones, get them now.
-    if (tmdb && i.tmdbId && !i.cast) tmdb.details(i.kind, i.tmdbId).then(x => { if (!x.cast) return; store.patch(i.id, {...x, refreshedAt: now()}); paint({...i, ...x}); }, () => {});
+    // Titles last looked up before the cast, wide pictures and stores were kept, such as watched ones, get them now.
+    if (tmdb && i.tmdbId && (!i.cast || !i.rentOn)) tmdb.details(i.kind, i.tmdbId).then(x => { if (!x.cast) return; store.patch(i.id, {...x, refreshedAt: now()}); paint({...i, ...x}); }, () => {});
   }
 
   // Pick for us is for watching together, so it leaves out titles marked just for one person.
